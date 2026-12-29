@@ -1,7 +1,6 @@
 package ai.helusic.mobile.voice
 
 import ai.helusic.mobile.BuildConfig
-import ai.helusic.mobile.R
 import ai.picovoice.porcupine.PorcupineManager
 import ai.picovoice.porcupine.PorcupineManagerCallback
 import android.app.Notification
@@ -18,6 +17,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import ai.helusic.mobile.MainActivity
 import org.json.JSONArray
@@ -145,7 +145,19 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
-        textToSpeech?.language = Locale.getDefault()
+        if (ttsReady) {
+            textToSpeech?.language = Locale.getDefault()
+            textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == "helusic-response") mainHandler.post { resumeWakeWordAfterDelay() }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == "helusic-response") mainHandler.post { resumeWakeWordAfterDelay() }
+                }
+            })
+        }
     }
 
     private fun resumeWakeWordAfterDelay() {
