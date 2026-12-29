@@ -173,3 +173,19 @@
 @media(max-width:520px){.auth-modal{padding:25px 20px}.empty-chat{padding:20px 8px}.empty-chat-orb{transform:scale(.82);height:140px}.empty-prompts{max-width:300px}.account-pill>span:last-child{display:none}}
 
 .profile{border:0;background:transparent;color:inherit;padding:0}
+
+/* Saved conversation history and a comfortably scrollable sidebar. */
+.sidebar{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#29425f transparent}
+.sidebar::-webkit-scrollbar,.recent-list::-webkit-scrollbar{width:5px}
+.sidebar::-webkit-scrollbar-track,.recent-list::-webkit-scrollbar-track{background:transparent}
+.sidebar::-webkit-scrollbar-thumb,.recent-list::-webkit-scrollbar-thumb{background:#29425f;border-radius:99px}
+.sidebar::-webkit-scrollbar-thumb:hover,.recent-list::-webkit-scrollbar-thumb:hover{background:#47749b}
+.recent-label{display:flex;align-items:center;justify-content:space-between}
+.recent-count{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border:1px solid #4b789744;border-radius:99px;color:#8ebbd5;font-size:8px;letter-spacing:0}
+.recent-list{display:grid;gap:3px;max-height:clamp(120px,34vh,330px);overflow-y:auto;overflow-x:hidden;padding-right:3px;overscroll-behavior:contain}
+.recent-chat{width:100%;cursor:pointer;transition:background .18s,color .18s}
+.recent-chat-active{background:#142b43;color:#dff5ff;box-shadow:inset 2px 0 #65dfff}
+.recent-empty{display:flex;align-items:flex-start;gap:8px;padding:10px 9px;color:#71839b;font-size:9px;line-height:1.55}
+.recent-empty svg{flex:0 0 auto;margin-top:1px}
+.side-bottom{flex-shrink:0}
+@media(max-width:760px){.sidebar{overflow-y:auto}.recent-list{max-height:30vh}}

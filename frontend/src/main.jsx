@@ -43,6 +43,7 @@ function App() {
   const [rightOpen, setRightOpen] = useState(true);
   const [toast, setToast] = useState("");
   const [conversationId, setConversationId] = useState(() => sessionStorage.getItem("helusic_conversation_id") || "");
+  const [savedConversations, setSavedConversations] = useState([]);
   const [voiceListening, setVoiceListening] = useState(false);
   const [authToken, setAuthToken] = useState(() => localStorage.getItem("helusic_token") || "");
   const [authUser, setAuthUser] = useState(() => { try { return JSON.parse(localStorage.getItem("helusic_user") || "null"); } catch { return null; } });
@@ -58,21 +59,47 @@ function App() {
 
   React.useEffect(() => { localStorage.setItem("helusic_messages", JSON.stringify(messages.slice(-80))); }, [messages]);
   React.useEffect(() => {
-    if (messages.length) return;
-    if (!authToken) return;
+    if (!authToken) {
+      setSavedConversations([]);
+      return;
+    }
+    let cancelled = false;
     fetch(API_BASE_URL + "/api/conversations", { headers: { Authorization: "Bearer " + authToken } })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
-        const latest = data?.conversations?.[0];
-        if (!latest) return;
+        if (cancelled || !data) return;
+        const history = data.conversations || [];
+        setSavedConversations(history);
+        if (messages.length || !history.length) return;
+        const latest = history[0];
         setConversationId(latest._id);
         sessionStorage.setItem("helusic_conversation_id", latest._id);
         setMessages((latest.messages || []).map(message => ({ role: message.role, text: message.content })));
         if (latest.mode) setActiveMode(latest.mode);
       })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, [authToken]);
   const activeInfo = useMemo(() => modes.find(m => m.name === activeMode) || modes[0], [activeMode]);
+
+  async function refreshSavedConversations(token = authToken) {
+    if (!token) return;
+    try {
+      const response = await fetch(API_BASE_URL + "/api/conversations", { headers: { Authorization: "Bearer " + token } });
+      if (!response.ok) return;
+      const data = await response.json();
+      setSavedConversations(data.conversations || []);
+    } catch {}
+  }
+
+  function openSavedConversation(conversation) {
+    setConversationId(conversation._id);
+    sessionStorage.setItem("helusic_conversation_id", conversation._id);
+    setMessages((conversation.messages || []).map(message => ({ role: message.role, text: message.content, provider: message.provider })));
+    if (conversation.mode) setActiveMode(conversation.mode);
+    setMobileOpen(false);
+    window.speechSynthesis?.cancel();
+  }
 
   async function sendMessage(value = prompt) {
     const text = value.trim();
@@ -101,6 +128,7 @@ function App() {
       if (data.conversationId) {
         setConversationId(data.conversationId);
         sessionStorage.setItem("helusic_conversation_id", data.conversationId);
+        refreshSavedConversations();
       }
       setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider, sources: data.research?.sources || [], researchStatus: data.research?.status || null }]);
       if (activeMode === "Voice studio") speakReply(data.reply);
@@ -246,13 +274,12 @@ function App() {
       <button className="new-chat" onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); localStorage.removeItem("helusic_messages"); setActiveMode("Assistant"); setMobileOpen(false); window.speechSynthesis?.cancel(); }}><Plus size={17}/> New conversation <span>⌘ K</span></button>
       <div className="nav-label">WORKSPACE</div>
       <nav>{modes.map(({name, icon: Icon}) => <button key={name} className={"nav-item " + (activeMode === name ? "active" : "")} onClick={() => selectMode(name)}><Icon size={17}/>{name}{name === "Assistant" && <span className="nav-pip"/>}{name === "Voice studio" && <span className="soon">BETA</span>}</button>)}</nav>
-      <div className="nav-label recent-label">RECENT CONVERSATIONS</div>
-      <div className="recent-list">
-        {messages.length ? <button className="recent-chat" onClick={() => setMobileOpen(false)}><MessageSquare size={14}/><span>{messages.find(m=>m.role==="user")?.text || "New conversation"}</span></button> : <>
-          <button className="recent-chat muted"><Clock3 size={14}/><span>Your recent chats appear here</span></button>
-          <button className="recent-chat muted"><MessageSquare size={14}/><span>Start a new conversation</span></button>
-        </>}
-      </div>
+      {authUser && <>
+        <div className="nav-label recent-label">SAVED CHATS <span className="recent-count">{savedConversations.length}</span></div>
+        <div className="recent-list">
+          {savedConversations.length ? savedConversations.map(chat => <button key={chat._id} className={"recent-chat " + (conversationId === chat._id ? "recent-chat-active" : "")} title={chat.title} onClick={() => openSavedConversation(chat)}><MessageSquare size={14}/><span>{chat.title || "New conversation"}</span></button>) : <div className="recent-empty"><Clock3 size={14}/><span>Your saved chats will appear here after you sign in and send a message.</span></div>}
+        </div>
+      </>}
       <div className="side-bottom">
         <div className="system-card"><div className="system-top"><span className="live-dot"/> SYSTEM STATUS <span className="status-live">LIVE</span></div><strong>All systems ready</strong><small>Interface running smoothly</small><div className="system-line"><i/></div></div>
         <button className="nav-item settings-item" onClick={() => setToast("Settings workspace coming soon")}><Settings2 size={17}/> Settings</button>
