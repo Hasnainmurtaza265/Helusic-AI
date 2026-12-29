@@ -23,5 +23,11 @@
         "service": "frontend"
       }
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/maintenance/expire-messages",
+      "schedule": "0 0 * * *"
+    }
   ]
 }
