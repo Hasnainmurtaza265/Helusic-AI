@@ -65,9 +65,9 @@ function splitForModel(text, frontend, maxTokens) {
   const phonemes = frontend.phonemize(text);
   if (!phonemes.symbols.some(symbol => frontend.phones.has(symbol))) return [];
   if (phonemes.ids.length <= maxTokens - 12) return [phonemes];
-  const punctuationParts = text.split(/(?<=[,;:—])\\s+/);
+  const punctuationParts = text.split(/(?<=[,;:—])\s+/);
   if (punctuationParts.length > 1) return punctuationParts.flatMap(part => splitForModel(part, frontend, maxTokens));
-  const words = text.split(/\\s+/);
+  const words = text.split(/\s+/);
   if (words.length < 2) return [];
   const midpoint = Math.ceil(words.length / 2);
   return [
@@ -78,7 +78,7 @@ function splitForModel(text, frontend, maxTokens) {
 
 export async function synthesizeRomanUrdu(text, speed = 1) {
   const { ort, config, session, frontend, voice } = await getModel();
-  const sentences = text.split(/(?<=[.?!…])\\s+/).filter(sentence => sentence.trim());
+  const sentences = text.split(/(?<=[.?!…])\s+/).filter(sentence => sentence.trim());
   const utterances = sentences.flatMap(sentence => splitForModel(sentence, frontend, config.max_tokens));
   if (!utterances.length) throw new Error("This reply did not contain recognizable Roman Urdu text.");
   const chunks = [];
@@ -107,7 +107,7 @@ export async function synthesizeRomanUrdu(text, speed = 1) {
 }
 
 export function isLikelyRomanUrdu(text) {
-  if (!text || /[\\u0600-\\u06FF\\u0900-\\u097F]/.test(text)) return false;
+  if (!text || /[\u0600-\u06FF\u0900-\u097F]/.test(text)) return false;
   const words = text.toLowerCase().match(/[a-z']+/g) || [];
   const markers = new Set(["hai","hain","hoon","hun","tha","thi","the","kya","kyun","kaise","kaisa","aap","ap","tum","mujhe","muje","hum","ham","mera","meri","mere","aapka","apka","nahi","nahin","bohat","bahut","acha","achha","aur","mein","main","kyunki","karna","karo","karen","chahiye","sakta","sakti","raha","rahi","rahe","yeh","woh","iska","uska","ka","ki","ke","ko","se","bhi","yaar","shukriya"]);
   const hits = words.filter(word => markers.has(word)).length;
