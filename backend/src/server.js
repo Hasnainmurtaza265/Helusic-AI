@@ -57,13 +57,13 @@ async function searchWeb(query) {
   const response = await fetch("https://api.tavily.com/search", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ api_key: TAVILY_API_KEY, query, search_depth: "advanced", topic: "general", max_results: 6, include_answer: false, include_raw_content: false }),
-    signal: AbortSignal.timeout(Number(process.env.SEARCH_TIMEOUT_MS || 20000))
+    body: JSON.stringify({ api_key: TAVILY_API_KEY, query, search_depth: "basic", topic: "general", max_results: 5, include_answer: false, include_raw_content: false }),
+    signal: AbortSignal.timeout(Number(process.env.SEARCH_TIMEOUT_MS || 8000))
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.detail || data.error || "Web search provider returned HTTP " + response.status);
   const sources = (data.results || []).slice(0, 6).map(item => ({
-    title: String(item.title || "Untitled source"), url: String(item.url || ""), content: String(item.content || "").slice(0, 3500)
+    title: String(item.title || "Untitled source"), url: String(item.url || ""), content: String(item.content || "").slice(0, 1800)
   })).filter(item => item.url && item.content);
   return { available: true, sources };
 }
@@ -74,7 +74,7 @@ function formatResearchContext(sources) {
 
 async function askOpenAI(messages, mode, researchContext = "") {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Number(process.env.AI_TIMEOUT_MS || 60000));
+  const timer = setTimeout(() => controller.abort(), Number(process.env.AI_TIMEOUT_MS || 35000));
   try {
     const response = await fetch(OPENAI_BASE_URL + "/chat/completions", {
       method: "POST",
@@ -94,7 +94,7 @@ async function askOpenAI(messages, mode, researchContext = "") {
 
 async function askOllama(messages, mode, researchContext = "") {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Number(process.env.AI_TIMEOUT_MS || 90000));
+  const timer = setTimeout(() => controller.abort(), Number(process.env.AI_TIMEOUT_MS || 45000));
   try {
     const response = await fetch(OLLAMA_URL + "/api/chat", {
       method: "POST",
@@ -150,14 +150,11 @@ app.post("/api/chat", async (req, res) => {
   const wantsResearch = mode.toLowerCase() === "research" || req.body.research === true;
   let research = { available: false, sources: [] };
   let researchContext = "";
-  if (wantsResearch) {
-    try {
-      research = await searchWeb(messages[messages.length - 1].content);
-      researchContext = formatResearchContext(research.sources);
-    } catch (error) {
-      research = { available: false, reason: error.message || "Web search failed.", sources: [] };
-    }
-  }
+  const researchPromise = wantsResearch
+    ? searchWeb(messages[messages.length - 1].content).catch(error => ({
+        available: false, reason: error.message || "Web search failed.", sources: []
+      }))
+    : Promise.resolve(research);
   try {
     let result;
     const forceLocal = requested.toLowerCase().includes("local") || requested.includes(":");
@@ -176,6 +173,17 @@ app.post("/api/chat", async (req, res) => {
       result = await askOllama(messages, mode, researchContext);
     }
     if (wantsResearch) {
+      research = await researchPromise;
+      researchContext = formatResearchContext(research.sources);
+      if (researchContext) {
+        const grounded = requested.toLowerCase().includes("local") || requested.includes(":")
+          ? await askOllama(messages, mode, researchContext)
+          : process.env.OPENAI_API_KEY
+            ? await askOpenAI(messages, mode, researchContext).catch(() => askOllama(messages, mode, researchContext))
+            : await askOllama(messages, mode, researchContext);
+        result.reply = grounded.reply;
+        result.researchAnswerGrounded = true;
+      }
       result.research = {
         performed: research.available && research.sources.length > 0,
         status: research.available ? (research.sources.length ? "completed" : "no_sources_found") : "unavailable",
