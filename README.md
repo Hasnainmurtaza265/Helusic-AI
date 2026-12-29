@@ -51,3 +51,8 @@ The core chat is real when a cloud key or local model is configured. Web browsin
 
 ## Android
 For Android, run the backend on a reachable computer/server or use a hosted backend. Set `VITE_API_URL` in `frontend/.env` to that backend URL before building. Ollama desktop is intended for supported computers; a low-memory Android phone is better used as a client to a hosted/local-network backend.
+
+
+## Native Android voice assistant
+
+The experimental Android companion now lives in [android/](android/). See its [setup guide](android/README.md) for the Picovoice wake-word model, local credentials, permissions, and device testing steps. The Android app is a separate native module; it is not the React web page packaged as an APK.
