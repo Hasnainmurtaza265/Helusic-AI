@@ -89,12 +89,25 @@ function App() {
   }
 
   async function speakReply(text) {
-    if (!text) return;
+    const spokenText = String(text || "")
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\[([^\]]+)\]\((?:https?:\/\/)?[^)]+\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, " ")
+      .replace(/\[\d+\]/g, " ")
+      .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+      .replace(/^\s*[-*+]\s+/gm, "")
+      .replace(/\bHELUSIC\s+AI\b/gi, "Helusic A I")
+      .replace(/\bHELUSIC\b/gi, "Helusic")
+      .replace(/[ *_>#]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!spokenText) return;
     window.speechSynthesis?.cancel();
-    if (isLikelyRomanUrdu(text)) {
+    if (isLikelyRomanUrdu(spokenText)) {
       try {
         setToast("Loading Pakistani Urdu voice…");
-        const audioUrl = await synthesizeRomanUrdu(text);
+        const audioUrl = await synthesizeRomanUrdu(spokenText);
         const audio = new Audio(audioUrl);
         audio.onended = () => URL.revokeObjectURL(audioUrl);
         audio.onerror = () => URL.revokeObjectURL(audioUrl);
@@ -112,10 +125,10 @@ function App() {
       }
     }
     if (!("speechSynthesis" in window)) return;
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.rate = 1;
     utterance.pitch = 1;
-    const hasUrduScript = /[\u0600-\u06FF]/.test(text);
+    const hasUrduScript = /[\u0600-\u06FF]/.test(spokenText);
     const hasHindiScript = /[\u0900-\u097F]/.test(spokenText);
     const language = hasHindiScript ? /^hi/i : hasUrduScript ? /^ur/i : /^en/i;
     const voices = window.speechSynthesis.getVoices();
