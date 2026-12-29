@@ -416,13 +416,16 @@ async function generateCodeArtifact(messages, languageDirective = "") {
   try {
     const response = await fetch(OPENAI_BASE_URL + "/chat/completions", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + CLOUD_API_KEY },
-      body: JSON.stringify({ model: DEFAULT_MODEL, temperature: 0.25, max_tokens: 7000, messages: [
+      body: JSON.stringify({ model: DEFAULT_MODEL, temperature: 0.25, max_tokens: 10000, messages: [
         { role: "system", content: [
-          "You are HELUSIC AI's code generation engine. Generate a complete, useful, runnable code file for the user's latest request.",
+          "You are HELUSIC AI's autonomous website and code builder. The user is asking you to MAKE the requested deliverable, not to explain how they could make it.",
           "Return ONLY valid JSON with exactly these keys: filename, language, code, explanation. No Markdown fences.",
-          "The code must be complete, not a fragment or pseudocode. Use sensible defaults and comments where helpful.",
-          "For HTML/CSS/JavaScript website or UI requests, return a single self-contained HTML file with embedded CSS and JavaScript so the preview runs immediately.",
-          "For other languages or frameworks, return one clearly named source file. The preview control will show the source code if a browser preview is not possible.",
+          "Never ask setup questions when reasonable defaults can be chosen. Do not return a tutorial, checklist, technology recommendation, or a description instead of the requested deliverable.",
+          "For any website/UI request, return one complete, polished, self-contained HTML file with embedded CSS and JavaScript. It must render immediately in an iframe preview and be downloadable.",
+          "For e-commerce requests, build a convincing, production-style storefront rather than a toy template: premium visual identity, responsive navigation, announcement bar, editorial hero, category navigation, attractive product grid with realistic product imagery, prices and badges, search, category filters, sorting, working add-to-cart, cart drawer with quantity controls and totals, wishlist toggles, product detail modal, and a checkout flow/demo with form validation. Persist cart and wishlist in localStorage. Include empty states, toast feedback, mobile navigation, accessible labels, polished hover states, subtle motion, and a refined footer. Use a coherent brand name and sensible sample products without asking the user.",
+          "For generic HTML/CSS/JavaScript websites, create a complete design with responsive layout, working interactions, thoughtful content, visual hierarchy, and polished details appropriate to the user's request.",
+          "Do not pretend demo checkout processes real payments, do not collect real card details, and clearly label any simulated checkout. Do not fabricate live inventory, shipping integrations, or backend connectivity.",
+          "For other languages or frameworks, return one complete, clearly named source file, not a fragment. Explain briefly if a browser preview is not possible.",
           "Never include secrets or fabricated credentials. Use safe placeholders for external services.",
           languageDirective
         ].filter(Boolean).join("\n") },
@@ -500,8 +503,18 @@ app.post("/api/chat", async (req, res) => {
       }
     }
     if (isCodeGenerationRequest(messages)) {
-      try { result.codeArtifact = await generateCodeArtifact(messages, languageDirective); }
-      catch (codeError) { console.warn("Code artifact generation failed:", codeError.message); }
+      try {
+        result.codeArtifact = await generateCodeArtifact(messages, languageDirective);
+        if (result.codeArtifact) {
+          const latestRequest = messages[messages.length - 1].content;
+          const romanUrdu = /\b(mujhe|tum|bna|bana|bnao|kro|krdo|chahiye|hai|hain|nhi|tou|yaar|yrr)\b/i.test(latestRequest);
+          result.reply = romanUrdu
+            ? "Ye rahi aapki ready-to-use website. Preview khol kar check karein, aur HTML file download bhi kar sakte hain."
+            : "Your website is ready. Open the live preview to explore it, or download the complete HTML file.";
+        }
+      } catch (codeError) {
+        console.warn("Code artifact generation failed:", codeError.message);
+      }
     }
     if (wantsResearch) {
       result.research = {
