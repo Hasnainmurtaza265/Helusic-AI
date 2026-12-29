@@ -110,10 +110,18 @@ app.post("/api/chat", async (req, res) => {
   const requested = String(req.body.model || "auto");
   try {
     let result;
-    if (requested.toLowerCase().includes("local") || requested.includes(":")) {
+    const forceLocal = requested.toLowerCase().includes("local") || requested.includes(":");
+    if (forceLocal) {
       result = await askOllama(messages, mode);
     } else if (process.env.OPENAI_API_KEY) {
-      result = await askOpenAI(messages, mode);
+      try {
+        result = await askOpenAI(messages, mode);
+      } catch (cloudError) {
+        // Hybrid mode: if cloud AI is unreachable, try the local Ollama model.
+        result = await askOllama(messages, mode);
+        result.fallback = true;
+        result.fallbackReason = cloudError.message || "Cloud provider unavailable";
+      }
     } else {
       result = await askOllama(messages, mode);
     }
