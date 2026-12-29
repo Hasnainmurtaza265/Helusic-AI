@@ -93,7 +93,7 @@ async function purgeExpiredMessages(userId = null) {
         $filter: {
           input: { $ifNull: ["$messages", []] },
           as: "message",
-          cond: { $gt: ["$message.createdAt", cutoff] }
+          cond: { $gt: ["$$message.createdAt", cutoff] }
         }
       }
     }
