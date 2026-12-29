@@ -115,8 +115,8 @@ function App() {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1;
     utterance.pitch = 1;
-    const hasUrduScript = /[\\u0600-\\u06FF]/.test(text);
-    const hasHindiScript = /[\\u0900-\\u097F]/.test(text);
+    const hasUrduScript = /[\u0600-\u06FF]/.test(text);
+    const hasHindiScript = /[\u0900-\u097F]/.test(text);
     const language = hasHindiScript ? /^hi/i : hasUrduScript ? /^ur/i : /^en/i;
     const voices = window.speechSynthesis.getVoices();
     const preferred = voices.find(voice => language.test(voice.lang) && /natural|google|microsoft/i.test(voice.name))
@@ -221,7 +221,7 @@ function App() {
             <div className="quick-modes"><span>TRY A MODE</span>{modes.slice(2).map(({name,icon:Icon})=><button key={name} onClick={()=>selectMode(name)}><Icon size={13}/>{name}</button>)}</div>
           </div> : <div className="conversation">
             <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); window.speechSynthesis?.cancel(); }}><SquarePen size={15}/> New chat</button></div>
-            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => { if (window.helusicPendingAudio && isLikelyRomanUrdu(m.text)) { const audio = new Audio(window.helusicPendingAudio); audio.play().catch(() => setToast("Tap Listen again to play the Urdu voice.")); } else speakReply(m.text); }}><AudioLines size={13}/> Listen</button>}{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
+            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => { if (window.helusicPendingAudio && isLikelyRomanUrdu(m.text)) { const pendingUrl = window.helusicPendingAudio; const audio = new Audio(pendingUrl); audio.onended = () => { URL.revokeObjectURL(pendingUrl); window.helusicPendingAudio = null; }; audio.play().catch(() => setToast("Tap Listen again to play the Urdu voice.")); } else speakReply(m.text); }}><AudioLines size={13}/> Listen</button>}{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
             {busy && <div className="message assistant"><div className="message-mark"><Orb small/></div><div><small>HELUSIC AI</small><p className="typing"><i/><i/><i/></p></div></div>}
           </div>}
           <div className="composer-wrap">
