@@ -245,18 +245,46 @@ function formatResearchContext(sources) {
 }
 
 function getLanguageDirective(messages) {
-  const latest = [...messages].reverse().find(message => message.role === "user")?.content || "";
-  const text = latest.toLowerCase();
-  const explicitEnglish = /\b(reply|respond|speak|answer)\s+(in\s+)?english\b|\benglish\s+mein\s+(jawab|baat)\b/.test(text);
-  const explicitUrduScript = /\b(urdu script|urdu mein likho|urdu\s+mein\s+jawab\s+do)\b/.test(text);
-  if (explicitEnglish) return "LANGUAGE OVERRIDE: The user explicitly requested English. Reply only in natural English.";
-  if (explicitUrduScript) return "LANGUAGE OVERRIDE: The user explicitly requested Urdu. Reply in Urdu Arabic script, not Devanagari.";
-  const romanUrduMarkers = /\b(yrr|yaar|mujhe|mujhy|tum|tumhe|tumhara|kya|kyun|kaise|kesy|bna|bana|bnao|kr|kro|kar|kardo|chahiye|acha|achi|hai|hain|ho|hoga|hogi|nhi|nahin|mein|me|mera|meri|mere|isko|isko|agr|agar|tou|toh|bhi|abhi|dekho|btao|batao|kese|kitna|kitni|wala|wali|wali|se|ke|ki|ka)\b/;
-  const latinLetters = (latest.match(/[a-z]/gi) || []).length;
-  const devanagariLetters = (latest.match(/[\u0900-\u097F]/g) || []).length;
-  if (latinLetters >= 8 && devanagariLetters === 0 && romanUrduMarkers.test(text)) {
-    return "STRICT OUTPUT STYLE: The user's message is Roman Urdu/Hinglish written in Latin letters. You MUST answer in the same Roman Urdu/Hinglish style using Latin letters only. Never use Devanagari or Urdu/Arabic script. Do not translate the user's message into Hindi. Use natural Pakistani Roman Urdu, retain English technical terms, and match the user's casual tone.";
+  const userMessages = messages.filter(message => message.role === "user");
+  const latest = userMessages[userMessages.length - 1]?.content || "";
+  const text = latest.toLowerCase().trim();
+
+  // An explicit language request takes priority and remains the chat preference
+  // until the user explicitly chooses another language.
+  const explicitLanguage = /(?:\b(?:reply|respond|answer|speak|talk|write)\s+(?:to\s+me\s+)?(?:in\s+)?(?:roman\s+urdu|urdu|arabic|arabi|english|hindi)\b)|(?:\b(?:roman\s+urdu|urdu|arabi|arabic|english|hindi)\s+(?:mein|me)\s+(?:jawab|baat|likho|bolo|reply|answer)\b)|(?:\b(?:switch|change)\s+(?:to\s+)?(?:roman\s+urdu|urdu|arabic|arabi|english|hindi)\b)/i;
+  let requested = null;
+  for (const message of [...userMessages].reverse()) {
+    const value = String(message.content || "");
+    if (!explicitLanguage.test(value)) continue;
+    const lower = value.toLowerCase();
+    if (/\b(?:roman\s+urdu)\b/.test(lower)) requested = "roman-urdu";
+    else if (/\b(?:arabic|arabi)\b|العربية/.test(lower)) requested = "arabic";
+    else if (/\burdu\b|اردو/.test(lower)) requested = "urdu";
+    else if (/\benglish\b/.test(lower)) requested = "english";
+    else if (/\bhindi\b|हिन्दी|हिंदी/.test(lower)) requested = "hindi";
+    if (requested) break;
   }
+
+  const romanUrdu = "STRICT LANGUAGE + SCRIPT: Reply in natural Pakistani Roman Urdu/Hinglish using LATIN letters only. Match the user's casual wording. Never use Urdu/Arabic script or Devanagari.";
+  const arabic = "STRICT LANGUAGE + SCRIPT: Reply entirely in natural MODERN STANDARD ARABIC using Arabic script. Do not answer in Urdu, Roman Urdu, Hindi, or English unless a technical term or proper noun requires it.";
+  const urdu = "STRICT LANGUAGE + SCRIPT: Reply in natural Urdu using Urdu script. Do not use Devanagari.";
+  const english = "STRICT LANGUAGE + SCRIPT: Reply in natural English using Latin letters.";
+  const hindi = "STRICT LANGUAGE + SCRIPT: Reply in natural Hindi using Devanagari script.";
+
+  if (requested === "roman-urdu") return romanUrdu;
+  if (requested === "arabic") return arabic;
+  if (requested === "urdu") return urdu;
+  if (requested === "english") return english;
+  if (requested === "hindi") return hindi;
+
+  // Match the actual script first. A Latin-script salam is Roman Urdu-style input,
+  // not an Arabic-script request.
+  if (/[\u0600-\u06FF]/.test(latest)) return arabic;
+  if (/[\u0900-\u097F]/.test(latest)) return hindi;
+
+  const romanUrduMarkers = /\b(yrr|yaar|mujhe|mujhy|tum|tumhe|tumhara|kya|kyun|kaise|kesy|bna|bana|bnao|kr|kro|kar|kardo|chahiye|acha|achi|hai|hain|ho|hoga|hogi|nhi|nahin|mein|me|mera|meri|mere|isko|agr|agar|tou|toh|bhi|abhi|dekho|btao|batao|kese|kitna|kitni|wala|wali|se|ke|ki|ka|assalamualaikum|assalamu\s*alaikum|wa\s*alaikum\s*assalam|alhamdulillah|inshaallah|jazakallah)\b/;
+  const latinLetters = (latest.match(/[a-z]/gi) || []).length;
+  if (latinLetters > 0 && romanUrduMarkers.test(text)) return romanUrdu;
   return "";
 }
 
@@ -574,8 +602,13 @@ app.post("/api/chat", async (req, res) => {
     } else {
       result = await askOllama(messages, mode, researchContext, languageDirective);
     }
-    if (languageDirective && containsDevanagari(result.reply)) {
-      const strictRetry = languageDirective + "\\nYour previous draft used the wrong writing system. Rewrite the entire answer in Latin letters only. Do not include any Devanagari characters.";
+    const requiresLatin = /LATIN letters only/i.test(languageDirective);
+    const requiresArabic = /MODERN STANDARD ARABIC using Arabic script/i.test(languageDirective);
+    const wrongScript = (requiresLatin && /[\\u0600-\\u06FF\\u0900-\\u097F]/.test(result.reply))
+      || (requiresArabic && !/[\\u0600-\\u06FF]/.test(result.reply))
+      || (!requiresArabic && !requiresLatin && containsDevanagari(result.reply));
+    if (languageDirective && wrongScript) {
+      const strictRetry = languageDirective + "\\nThe previous draft violated the required language/script. Rewrite the complete answer now and strictly obey the language and script above. Do not explain the correction.";
       try {
         result = result.provider === "local"
           ? await askOllama(messages, mode, researchContext, strictRetry)
