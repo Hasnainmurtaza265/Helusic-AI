@@ -116,7 +116,7 @@ function App() {
     utterance.rate = 1;
     utterance.pitch = 1;
     const hasUrduScript = /[\u0600-\u06FF]/.test(text);
-    const hasHindiScript = /[\u0900-\u097F]/.test(text);
+    const hasHindiScript = /[\u0900-\u097F]/.test(spokenText);
     const language = hasHindiScript ? /^hi/i : hasUrduScript ? /^ur/i : /^en/i;
     const voices = window.speechSynthesis.getVoices();
     const preferred = voices.find(voice => language.test(voice.lang) && /natural|google|microsoft/i.test(voice.name))

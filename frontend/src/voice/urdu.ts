@@ -24,6 +24,8 @@ const LEXICON: Record<string, string> = {
 };
 // Same as _LEXICON_EXTRA in frontend.py: fixes for Roman spellings, safe to extend.
 export const LEXICON_EXTRA: Record<string, string> = {
+  // HELUSIC is a product name, so give the phonemizer an explicit pronunciation.
+  "helusic": "heːluːsɪk",
   "computer": "kampjuːʈar",
   "mobile": "moːbaɪl",
   "mobail": "moːbaɪl",
