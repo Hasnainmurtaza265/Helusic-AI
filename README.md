@@ -1,108 +1,245 @@
 # HELUSIC AI
 
-A lightweight personal AI assistant with a React + Vite frontend and an Express backend. Uses Groq Cloud as the primary cloud model, with a local Ollama fallback and optional Tavily-powered web research.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Hasnainmurtaza265/Helusic-AI/main/frontend/public/favicon.ico" alt="HELUSIC AI logo" width="88" />
+</p>
 
-## Requirements
+<h3 align="center">Your AI workspace. Built to think, create, and help you move faster.</h3>
+
+<p align="center">
+  A modern AI assistant powered by a React + Vite frontend and an Express backend.
+  Chat, write code, research the web, and create websites from one workspace.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hasnainmurtaza265/Helusic-AI"><img src="https://img.shields.io/badge/Project-HELUSIC%20AI-111827?style=for-the-badge" alt="HELUSIC AI project" /></a>
+  <img src="https://img.shields.io/badge/Frontend-React%20%2B%20Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React and Vite" />
+  <img src="https://img.shields.io/badge/Backend-Node.js%20%2B%20Express-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js and Express" />
+  <img src="https://img.shields.io/badge/Database-MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white" alt="MongoDB" />
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#environment-variables">Environment</a> ·
+  <a href="#android">Android</a>
+</p>
+
+---
+
+## Overview
+
+**HELUSIC AI** is a personal AI assistant experience designed around a clean workspace and practical tools. The website provides a normal AI assistant experience: conversations, coding help, web research, website creation, and voice interaction.
+
+The Android app is a separate experience. Experimental Android device-control capabilities belong in the mobile app and are **not part of the website**.
+
+## Features
+
+| Feature | What it does |
+| --- | --- |
+| AI Assistant | Ask questions and get AI-generated responses. |
+| Code assistance | Get help writing, understanding, and improving code. |
+| Website Studio | Generate website concepts and code with an interactive preview. |
+| Web research | Retrieve web information through the configured Tavily integration. |
+| Voice Studio | Dictate prompts and listen to assistant responses in supported browsers. |
+| Accounts | Sign up and log in for account-based conversations. |
+| Saved conversations | Access conversation history when MongoDB is configured. |
+| Local model option | Connect to a locally running Ollama model. |
+
+> **Platform boundary:** The website is a standard AI assistant. Android device actions such as opening apps, tapping, typing, and scrolling are intended for the Android app only and require explicit Android permissions.
+
+## Architecture
+
+```text
+HELUSIC-AI/
+├── frontend/       # React + Vite web application
+├── backend/        # Express API and AI provider integration
+├── mobile/         # Expo / React Native application
+├── android/        # Experimental native Android companion
+├── vercel.json     # Vercel deployment and routing configuration
+└── README.md
+```
+
+- **Frontend:** React and Vite.
+- **Backend:** Node.js and Express.
+- **AI provider:** Groq Cloud using an OpenAI-compatible API; Ollama can be configured as a local fallback.
+- **Database:** MongoDB Atlas for account and conversation persistence.
+- **Research:** Tavily integration, when configured.
+
+## Getting started
+
+### Requirements
+
 - Node.js 18 or newer
 - npm
-- For cloud AI: a GroqCloud API key
-- For persistent chat history: a MongoDB Atlas connection string
-- For local/offline AI: [Ollama](https://ollama.com/) and a downloaded model
-- For web research: a [Tavily API key](https://tavily.com/)
+- A Groq Cloud API key for cloud AI
+- MongoDB Atlas connection string for persistent accounts and conversation history
+- Tavily API key for web research
+- Ollama and a downloaded model if you want to use a local model
 
-## Deploy the frontend and backend together on Vercel
+### 1. Configure the backend
 
-This repository is configured as a Vercel multi-service project. Import the repository with its root directory set to `./`; Vercel uses the root `vercel.json` to build the `frontend` and `backend` services independently and route requests on one domain.
-
-- The **frontend** is public at `/`.
-- The **backend** is public only through `/api/*`; its service root is not exposed as a catch-all website.
-- The frontend calls `/api` on the same origin in production. No service binding is needed because these requests come from the visitor's browser through the public rewrite, not from frontend server-side code.
-- For local development, the frontend keeps using `http://localhost:4000` by default. Set `VITE_API_URL` only if you want to point it at a different backend.
-
-Add the following environment variables to the **backend service** in Vercel (as applicable): `GROQ_API_KEY`, `MONGO_URI`, `JWT_SECRET`, and `TAVILY_API_KEY`. Set `JWT_SECRET` to a long, random private value. `MONGO_URI` is required for persistent accounts, guest limits and conversation history. You can also configure `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OLLAMA_MODEL`, `SEARCH_TIMEOUT_MS`, and `AI_TIMEOUT_MS`. Do not add provider secrets to frontend variables. The browser-based Tiny Urdu voice model is downloaded separately by the frontend and does not require a speech API key.
-
-## 1. Start the backend
 ```bash
 cd backend
 npm install
 cp .env.example .env
 ```
 
-### MongoDB Atlas conversation history
+Add the environment variables you need to `backend/.env` (see [Environment variables](#environment-variables)).
 
-Create a MongoDB Atlas cluster and database user, allow your backend host to connect through Atlas Network Access, and copy the application connection string. Add it to the backend environment as `MONGO_URI` (for example, a URI ending in `/helusic_ai`). Keep the URI private and never put it in a `VITE_*` frontend variable.
+### 2. Start the backend
 
-When MongoDB connects, HELUSIC AI stores each user/assistant exchange in a conversation document. The backend exposes `GET /api/conversations` and `GET /api/conversations/:id`; the frontend restores the most recently updated conversation on startup. The health endpoint reports the database connection state. If `MONGO_URI` is missing or MongoDB is unavailable, chat can still run, but server-side history will not be saved.
+From the `backend` directory:
 
-### Groq Cloud AI
-Create a key at [GroqCloud API Keys](https://console.groq.com/keys) and set `GROQ_API_KEY` in `backend/.env`.
-
-The default configuration is:
-- `OPENAI_BASE_URL=https://api.groq.com/openai/v1`
-- `OPENAI_MODEL=openai/gpt-oss-20b`
-
-The backend uses `GROQ_API_KEY` first. The older `OPENAI_API_KEY` variable remains supported as a compatibility fallback. Groq's Free plan currently lists 10 requests per minute and 100 requests per day for GPT-OSS 20B, with additional token limits. Limits can change, so check the [official rate-limit documentation](https://console.groq.com/docs/rate-limits) and your account's Limits page. The API key must stay on the backend and must never be placed in frontend variables.
-
-### Local / offline AI fallback
-Install Ollama, then download a small model:
-```bash
-ollama pull qwen2.5:0.5b
-```
-Keep Ollama running. Set `OLLAMA_MODEL=qwen2.5:0.5b` in `backend/.env`. If the cloud provider is unavailable, the backend attempts to use Ollama as a fallback.
-
-## 2. Enable live web research
-HELUSIC AI's Research mode can search the web before generating an answer. It passes retrieved source extracts to the selected AI model and returns source titles and URLs in the API response.
-
-1. Create an API key at [Tavily](https://tavily.com/).
-2. Add it to `backend/.env` as `TAVILY_API_KEY=your_key`.
-3. Restart or redeploy the backend.
-4. Select **Research** mode in the frontend.
-
-If the key is missing or search fails, the API reports research as unavailable rather than pretending that browsing occurred. Research runs in Research mode or when `research: true` is sent to `POST /api/chat`.
-
-## Voice Studio
-
-In a supported browser such as current Chrome or Edge, open **Voice studio** and press the microphone button to dictate a prompt. Allow microphone permission when asked. HELUSIC AI sends the recognized text through the normal chat endpoint and reads its reply aloud using the browser's speech synthesis. Each assistant response also has a **Listen** control. Voice input depends on browser speech-recognition support and may require an internet connection; spoken output uses voices installed in the browser/operating system.
-
-
-### Free Pakistani Roman Urdu voice
-
-Voice Studio now includes an experimental on-device Roman Urdu TTS path using [Tiny Urdu TTS](https://github.com/Zafar205/tiny-urdu), an Apache-2.0 model. The browser downloads its small ONNX model from the upstream project's jsDelivr distribution on first use, then runs inference locally through ONNX Runtime Web; no speech API key or HELUSIC backend secret is needed. The model is a single male Urdu voice and accepts Roman Urdu, not Urdu script. Its upstream model card notes that pronunciation can be imperfect and the voice may sound somewhat robotic. For Urdu-script replies, Voice Studio also has an experimental browser-based Piper Fasih voice (`ur_PK`, male, medium quality, 22.05 kHz) using ONNX Runtime Web and the eSpeak Urdu phonemizer. The first use downloads its approximately 65 MB model; the browser can then reuse its cached copy. Mixed Urdu-English pronunciation can still vary, so product names and technical terms may need careful spelling. English-only replies continue to use the browser's installed English voice.
-
-The Voice Studio microphone currently requests Urdu-Pakistan recognition (`ur-PK`) through the browser Speech Recognition API. Recognition support and language availability depend on the browser and its speech service. The first Urdu playback may take longer while the ONNX model is downloaded and initialized; subsequent replies reuse the loaded model.
-
-## Accounts and guest access
-
-HELUSIC AI opens directly into the assistant workspace. Visitors can send one message without an account; after the first answer, the sign-up / log-in dialog appears. Further guest requests are rejected by the API until the visitor signs in or creates an account.
-
-Create an account with a name, email address and password (minimum 8 characters), or sign in with the same email and password. Passwords are stored as salted scrypt hashes; the API issues a signed session token. Authenticated conversations are stored against the account and the history endpoints require authentication. Guest usage is tracked in MongoDB when configured; without MongoDB, the guest counter is only held in backend memory and account creation/history are unavailable.
-
-For deployment, configure `MONGO_URI` and a strong `JWT_SECRET` on the backend service. Never put either value in a `VITE_*` frontend variable.
-## 3. Run the backend
 ```bash
 npm run dev
 ```
-Health check: http://localhost:4000/api/health
 
-## 4. Start the frontend (new terminal)
+The local health endpoint is:
+
+```text
+http://localhost:4000/api/health
+```
+
+### 3. Start the frontend
+
+Open a second terminal from the repository root:
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Open the local URL printed by Vite (normally http://localhost:5173).
 
-## How provider selection works
-- Model selector **HELUSIC Core** uses Groq Cloud when `GROQ_API_KEY` (or the legacy `OPENAI_API_KEY`) exists; otherwise it falls back to Ollama.
-- Select **Local model** in the app to send requests to Ollama.
-- Conversation history is saved in this browser's local storage.
-- The backend exposes `/api/health` and `/api/models`.
+Open the local URL printed by Vite, normally `http://localhost:5173`.
 
-## Important limitations
-The core chat requires a configured cloud key or a running local model. Web research requires Tavily. Image generation, speech generation/recognition, document parsing, authentication and multi-device cloud sync are separate integrations and are not falsely presented as enabled.
+## Environment variables
+
+Configure secrets on the **backend only**. Never commit API keys, database credentials, or JWT secrets, and never expose them through `VITE_*` variables.
+
+| Variable | Purpose |
+| --- | --- |
+| `GROQ_API_KEY` | Primary cloud AI provider key. |
+| `MONGO_URI` | MongoDB connection string for accounts and conversation history. |
+| `JWT_SECRET` | Long, random secret used to sign session tokens. |
+| `TAVILY_API_KEY` | Enables web research integration. |
+| `OPENAI_BASE_URL` | Optional OpenAI-compatible provider endpoint. |
+| `OPENAI_MODEL` | Optional model name for the configured provider. |
+| `OLLAMA_MODEL` | Optional local Ollama model name. |
+| `SEARCH_TIMEOUT_MS` | Optional research request timeout. |
+| `AI_TIMEOUT_MS` | Optional AI request timeout. |
+
+The backend prioritizes `GROQ_API_KEY`. The legacy `OPENAI_API_KEY` variable is also supported as a compatibility fallback.
+
+### Groq Cloud
+
+1. Create an API key in the [Groq Console](https://console.groq.com/keys).
+2. Set `GROQ_API_KEY` in `backend/.env`.
+3. The default provider configuration is:
+
+```env
+OPENAI_BASE_URL=https://api.groq.com/openai/v1
+OPENAI_MODEL=openai/gpt-oss-20b
+```
+
+Provider rate limits and model availability can change. Check the [Groq rate-limit documentation](https://console.groq.com/docs/rate-limits) for current limits.
+
+### MongoDB Atlas
+
+Create a MongoDB Atlas cluster and database user, allow your backend host through Atlas Network Access, and set the connection string as `MONGO_URI`. Keep the value private; do not place it in frontend configuration.
+
+When MongoDB is connected, account and conversation data can be persisted. Without a working database connection, some account and history features will be unavailable.
+
+### Optional Ollama fallback
+
+Install [Ollama](https://ollama.com/), download a model, and keep the Ollama service running:
+
+```bash
+ollama pull qwen2.5:0.5b
+```
+
+Then set the model in `backend/.env`:
+
+```env
+OLLAMA_MODEL=qwen2.5:0.5b
+```
+
+### Optional web research
+
+1. Create a key at [Tavily](https://tavily.com/).
+2. Set `TAVILY_API_KEY` in `backend/.env`.
+3. Restart or redeploy the backend.
+
+Research is available only when the integration is configured and the relevant research workflow is used. If the key is missing or the service fails, research may be unavailable.
+
+## Voice Studio
+
+Voice Studio uses browser speech capabilities for dictation and spoken responses. Support depends on the browser, operating system, available voices, and speech-recognition service.
+
+The project also includes experimental browser-based Urdu voice paths:
+- Tiny Urdu TTS for Roman Urdu speech.
+- Piper Fasih for Urdu-script speech.
+
+These models may download assets on first use. Pronunciation and mixed Urdu-English speech quality can vary.
+
+## Accounts and conversation history
+
+Visitors can try the assistant as a guest. Account registration and sign-in enable account-based conversation history when MongoDB is configured.
+
+- Registration requires a name, email address, and password of at least 8 characters.
+- Passwords are stored as salted scrypt hashes.
+- Session tokens are signed by the backend using `JWT_SECRET`.
+- Conversation history endpoints require authentication.
+
+Do not rely on in-memory guest tracking as persistent storage; configure MongoDB for durable account and conversation data.
+
+## Deployment on Vercel
+
+The repository includes a root `vercel.json` for a multi-service deployment. Import the repository with the project root set to `./`.
+
+- The frontend is served from `/`.
+- Backend API routes are exposed under `/api/*`.
+- In production, the frontend uses the same-origin API route.
+- For local development, the frontend defaults to `http://localhost:4000` for the backend. Set `VITE_API_URL` only when using a different backend URL.
+
+Add the required backend environment variables in the Vercel project settings, then deploy. Keep provider secrets and database credentials on the backend service.
 
 ## Android
-For Android, run the backend on a reachable computer/server or use a hosted backend. Set `VITE_API_URL` in `frontend/.env` to that backend URL before building. Ollama desktop is intended for supported computers; a low-memory Android phone is better used as a client to a hosted/local-network backend.
 
-## Native Android voice assistant
-The experimental Android companion lives in [android/](android/). See its [setup guide](android/README.md) for the Picovoice wake-word model, local credentials, permissions, and device testing steps. The Android app is a separate native module; it is not the React web page packaged as an APK.
+The repository contains two Android-related codebases:
+
+- **`mobile/`:** the Expo / React Native app.
+- **`android/`:** an experimental native Android companion with voice-assistant and Accessibility Service work.
+
+Android device control is intended for the mobile experience, not the website. The experimental native companion requires its own setup, Android permissions, and device testing. See the [native Android setup guide](android/README.md).
+
+No device-control feature should be considered production-ready until it has been built and tested on a real supported Android device.
+
+## Current limitations
+
+- Cloud AI requires a valid provider key or a configured local model.
+- Web research requires a working Tavily key.
+- Voice recognition and playback vary by browser and device.
+- Urdu TTS is experimental and may have pronunciation limitations.
+- MongoDB is required for persistent accounts and conversation history.
+- The native Android companion is experimental and has not been verified as a production release.
+
+## Security notes
+
+- Keep all API keys and secrets out of source control.
+- Use a strong, unique `JWT_SECRET`.
+- Restrict database access to trusted backend hosts where possible.
+- Review Android permissions before enabling device-control capabilities.
+- Never grant accessibility access to an app unless you understand what it can do.
+
+---
+
+<p align="center">
+  Made with care by <a href="https://github.com/Hasnainmurtaza265">Hasnain Murtaza</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hasnainmurtaza265/Helusic-AI/issues">Report an issue</a> ·
+  <a href="https://github.com/Hasnainmurtaza265/Helusic-AI">Repository</a>
+</p>
