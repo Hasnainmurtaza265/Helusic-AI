@@ -1,0 +1,3 @@
+<resources>
+    <string name="helusic_accessibility_description">Allows HELUSIC AI to perform actions you explicitly request, such as tapping visible controls, typing into the focused field, scrolling, and navigating Android.</string>
+</resources>
