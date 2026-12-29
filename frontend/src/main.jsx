@@ -62,6 +62,7 @@ function App() {
   const [rightOpen, setRightOpen] = useState(true);
   const [toast, setToast] = useState("");
   const [legalPage, setLegalPage] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [conversationId, setConversationId] = useState(() => sessionStorage.getItem("helusic_conversation_id") || "");
   const [savedConversations, setSavedConversations] = useState([]);
   const [voiceListening, setVoiceListening] = useState(false);
@@ -304,9 +305,7 @@ function App() {
         </div>) : <div className="recent-empty"><Clock3 size={14}/><span>Your saved conversations will appear here after you sign in and send a message.</span></div>) : <div className="recent-empty"><MessageSquare size={14}/><span>Sign in to save chats and access your conversation history on any device.</span></div>}
       </div>
       <div className="side-bottom">
-        <button className="nav-item settings-item" onClick={() => setToast("Settings workspace coming soon")}><Settings2 size={17}/> Settings</button>
-        <button className="nav-item settings-item" onClick={() => setLegalPage("privacy")}><ShieldCheck size={17}/> Privacy Policy</button>
-        <button className="nav-item settings-item" onClick={() => setLegalPage("terms")}><CircleHelp size={17}/> Terms of Service</button>
+        <button className="nav-item settings-item" onClick={() => setSettingsOpen(true)}><Settings2 size={17}/> Settings</button>
         <button className="profile" onClick={() => authUser ? signOut() : setAuthOpen(true)}><div className="avatar">{authUser ? authUser.name.slice(0,1).toUpperCase() : "G"}</div><div><strong>{authUser ? authUser.name : "Guest"}</strong><small>{authUser ? "Signed in · Sign out" : "One free message"}</small></div><ChevronDown size={15}/></button>
       </div>
     </aside>
@@ -361,6 +360,7 @@ function App() {
         </aside>}
       </div>
       {toast && <div className="toast-message" role="status">{toast}<button onClick={()=>setToast("")}><X size={13}/></button></div>}
+      {settingsOpen && <div className="settings-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSettingsOpen(false); }}><section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"><header><div><span>HELUSIC AI</span><h2 id="settings-title">Settings</h2><p>Manage your workspace information and legal documents.</p></div><button className="icon-btn" onClick={() => setSettingsOpen(false)} aria-label="Close settings"><X size={18}/></button></header><div className="settings-options"><button onClick={() => { setSettingsOpen(false); setLegalPage("privacy"); }}><ShieldCheck size={18}/><span><b>Privacy Policy</b><small>Learn how HELUSIC AI handles and retains your data.</small></span><ArrowUpRight size={15}/></button><button onClick={() => { setSettingsOpen(false); setLegalPage("terms"); }}><CircleHelp size={18}/><span><b>Terms of Service</b><small>Review the terms for using HELUSIC AI.</small></span><ArrowUpRight size={15}/></button></div></section></div>}
       {legalPage && <Legal initialPage={legalPage} onClose={() => setLegalPage("")}/>}
       {authOpen && <div className="auth-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
         <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
