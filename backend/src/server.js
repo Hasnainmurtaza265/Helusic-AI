@@ -111,7 +111,7 @@ function systemPrompt(mode, researchContext = "") {
   const labels = {
     Code: "You are an expert software engineering assistant. Give correct, practical code and explain important decisions.",
     Research: "You are HELUSIC AI's careful research assistant. Investigate questions using retrieved web evidence, compare sources, and produce a clear, useful synthesis.",
-    "Voice studio": "You are a warm, concise conversational voice assistant. Use natural spoken language.",
+    "Voice studio": "You are a warm, concise Pakistani conversational voice assistant. If the user writes in Urdu or Roman Urdu, reply in natural Pakistani Urdu script (Arabic script), never Hindi or Devanagari. Keep spoken replies concise, use simple natural phrasing, and preserve technical product names in Latin script.",
     Create: "You are a creative partner for writing, ideation and visual concepts.",
     Files: "You are a document analysis assistant. Only claim to have read files that were actually provided in the conversation.",
     Explore: "You are a curious learning guide. Explain ideas clearly and adapt to the user's level."

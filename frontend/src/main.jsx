@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import { isLikelyRomanUrdu, synthesizeRomanUrdu } from "./voice/urduTts.js";
+import { synthesizePakistaniUrdu } from "./voice/piperUrdu.js";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:4000" : "")).replace(/\/$/, "");
 
@@ -139,6 +140,19 @@ function App() {
       .trim();
     if (!spokenText) return;
     window.speechSynthesis?.cancel();
+    if (/[\u0600-\u06FF]/.test(spokenText)) {
+      try {
+        setToast("Preparing Pakistani Urdu voice… the first download is about 65 MB.");
+        const audioUrl = await synthesizePakistaniUrdu(spokenText);
+        const audio = new Audio(audioUrl);
+        audio.onended = () => URL.revokeObjectURL(audioUrl);
+        audio.onerror = () => URL.revokeObjectURL(audioUrl);
+        await audio.play(); setToast(""); return;
+      } catch (error) {
+        console.warn("Piper Fasih Urdu voice unavailable; using browser speech synthesis:", error);
+        setToast("Pakistani Urdu voice could not load. Trying the browser voice instead.");
+      }
+    }
     if (isLikelyRomanUrdu(spokenText)) {
       try {
         setToast("Loading Pakistani Urdu voice…");
