@@ -1,11 +1,11 @@
 # HELUSIC AI
 
-A lightweight personal AI assistant with a React + Vite frontend and an Express backend. Supports a cloud model through an OpenAI-compatible API **or** a local Ollama model.
+A lightweight personal AI assistant with a React + Vite frontend and an Express backend. Uses Groq Cloud (OpenAI-compatible API) as the primary cloud model, with a local Ollama fallback.
 
 ## Requirements
 - Node.js 18 or newer
 - npm
-- For cloud AI: an API key from an OpenAI-compatible provider
+- For cloud AI: a GroqCloud API key (free tier has model-specific rate limits)
 - For local/offline AI: [Ollama](https://ollama.com/) and a downloaded model
 
 ## 1. Start the backend
@@ -14,7 +14,7 @@ cd backend
 npm install
 cp .env.example .env
 ```
-Open `backend/.env` and configure ONE provider:
+Open `backend/.env` and configure Groq, Ollama, or both:
 
 ### Cloud AI
 Set `OPENAI_API_KEY`, and optionally change `OPENAI_BASE_URL` and `OPENAI_MODEL` to the provider/model you use. The API key stays on the server and must never be placed in frontend variables.
@@ -42,7 +42,7 @@ npm run dev
 Open the local URL printed by Vite (normally http://localhost:5173).
 
 ## How provider selection works
-- Model selector **HELUSIC Core** uses the configured cloud provider when `OPENAI_API_KEY` exists; otherwise it falls back to Ollama.
+- Model selector **HELUSIC Core** uses Groq Cloud when `GROQ_API_KEY` (or the legacy `OPENAI_API_KEY`) exists; otherwise it falls back to Ollama.
 - Select **Local model** in the app to send requests to Ollama.
 - Conversation history is saved in this browser's local storage.
 - The backend accepts recent conversation context and exposes `/api/health` and `/api/models`.
