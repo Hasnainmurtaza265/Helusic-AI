@@ -45,7 +45,7 @@ function App() {
   const [voiceListening, setVoiceListening] = useState(false);
   const [authToken, setAuthToken] = useState(() => localStorage.getItem("helusic_token") || "");
   const [authUser, setAuthUser] = useState(() => { try { return JSON.parse(localStorage.getItem("helusic_user") || "null"); } catch { return null; } });
-  const [authOpen, setAuthOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(() => !localStorage.getItem("helusic_token") && localStorage.getItem("helusic_guest_used") === "true");
   const [authMode, setAuthMode] = useState("signup");
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
@@ -93,7 +93,7 @@ function App() {
         setAuthError("Your session has expired. Please sign in again."); setAuthMode("login"); setAuthOpen(true); return;
       }
       if (response.status === 402 && data.code === "GUEST_LIMIT_REACHED") {
-        setMessages(items => items.slice(0, -1)); setPrompt(text);
+        setMessages(items => items.slice(0, -1)); setPrompt(text); localStorage.setItem("helusic_guest_used", "true");
         setAuthError("Your free guest message is used. Sign up or log in to continue chatting."); setAuthOpen(true); return;
       }
       if (!response.ok) throw new Error(data.error || "The AI request failed.");
@@ -103,7 +103,7 @@ function App() {
       }
       setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider, sources: data.research?.sources || [], researchStatus: data.research?.status || null }]);
       if (activeMode === "Voice studio") speakReply(data.reply);
-      if (!authToken && data.guestRemaining === 0) { setAuthError("You have used your one free guest message. Create an account to continue."); setAuthOpen(true); }
+      if (!authToken && data.guestRemaining === 0) { localStorage.setItem("helusic_guest_used", "true"); setAuthError("You have used your one free guest message. Create an account to continue."); setAuthOpen(true); }
     } catch (error) {
       setMessages(items => [...items, { role: "assistant", text: "⚠ " + (error.message || "Cannot reach the HELUSIC AI server. Start the backend and check your AI configuration.") }]);
     } finally { setBusy(false); }
@@ -115,7 +115,7 @@ function App() {
       const response = await fetch(API_BASE_URL + "/api/auth/" + authMode, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: authName, email: authEmail, password: authPassword }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || "Authentication failed.");
       localStorage.setItem("helusic_token", data.token); localStorage.setItem("helusic_user", JSON.stringify(data.user));
-      setAuthToken(data.token); setAuthUser(data.user); setAuthOpen(false); setAuthPassword(""); setAuthError(""); setConversationId("");
+      setAuthToken(data.token); setAuthUser(data.user); setAuthOpen(false); setAuthPassword(""); setAuthError(""); setConversationId(""); setMessages([]);
       sessionStorage.removeItem("helusic_conversation_id"); setToast("Welcome to HELUSIC AI, " + data.user.name + ".");
     } catch (error) { setAuthError(error.message || "Could not complete authentication."); } finally { setAuthBusy(false); }
   }

@@ -171,3 +171,5 @@
 @keyframes authFade{from{opacity:0}to{opacity:1}}
 @keyframes authRise{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:520px){.auth-modal{padding:25px 20px}.empty-chat{padding:20px 8px}.empty-chat-orb{transform:scale(.82);height:140px}.empty-prompts{max-width:300px}.account-pill>span:last-child{display:none}}
+
+.profile{border:0;background:transparent;color:inherit;padding:0}
