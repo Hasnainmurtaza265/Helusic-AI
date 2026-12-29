@@ -53,6 +53,13 @@ If the key is missing or search fails, the API reports research as unavailable r
 
 In a supported browser such as current Chrome or Edge, open **Voice studio** and press the microphone button to dictate a prompt. Allow microphone permission when asked. HELUSIC AI sends the recognized text through the normal chat endpoint and reads its reply aloud using the browser's speech synthesis. Each assistant response also has a **Listen** control. Voice input depends on browser speech-recognition support and may require an internet connection; spoken output uses voices installed in the browser/operating system.
 
+
+### Free Pakistani Roman Urdu voice
+
+Voice Studio now includes an experimental on-device Roman Urdu TTS path using [Tiny Urdu TTS](https://github.com/Zafar205/tiny-urdu), an Apache-2.0 model. The browser downloads its small ONNX model from the upstream project's jsDelivr distribution on first use, then runs inference locally through ONNX Runtime Web; no speech API key or HELUSIC backend secret is needed. The model is a single male Urdu voice and accepts Roman Urdu, not Urdu script. Its upstream model card notes that pronunciation can be imperfect and the voice may sound somewhat robotic. English and Urdu-script replies continue to use a matching installed browser voice when available.
+
+The Voice Studio microphone currently requests Urdu-Pakistan recognition (`ur-PK`) through the browser Speech Recognition API. Recognition support and language availability depend on the browser and its speech service. The first Urdu playback may take longer while the ONNX model is downloaded and initialized; subsequent replies reuse the loaded model.
+
 ## 3. Run the backend
 ```bash
 npm run dev
