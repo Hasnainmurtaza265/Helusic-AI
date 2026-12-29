@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import WebsiteStudio from "./WebsiteStudio.jsx";
+import Legal from "./Legal.jsx";
 import { isLikelyRomanUrdu, synthesizeRomanUrdu } from "./voice/urduTts.js";
 import { synthesizePakistaniUrdu } from "./voice/piperUrdu.js";
 
@@ -61,6 +62,7 @@ function App() {
   const [model, setModel] = useState("HELUSIC Core");
   const [rightOpen, setRightOpen] = useState(true);
   const [toast, setToast] = useState("");
+  const [legalPage, setLegalPage] = useState("");
   const [conversationId, setConversationId] = useState(() => sessionStorage.getItem("helusic_conversation_id") || "");
   const [savedConversations, setSavedConversations] = useState([]);
   const [voiceListening, setVoiceListening] = useState(false);
@@ -306,6 +308,8 @@ function App() {
       </>}
       <div className="side-bottom">
         <button className="nav-item settings-item" onClick={() => setToast("Settings workspace coming soon")}><Settings2 size={17}/> Settings</button>
+        <button className="nav-item settings-item" onClick={() => setLegalPage("privacy")}><ShieldCheck size={17}/> Privacy Policy</button>
+        <button className="nav-item settings-item" onClick={() => setLegalPage("terms")}><CircleHelp size={17}/> Terms of Service</button>
         <button className="profile" onClick={() => authUser ? signOut() : setAuthOpen(true)}><div className="avatar">{authUser ? authUser.name.slice(0,1).toUpperCase() : "G"}</div><div><strong>{authUser ? authUser.name : "Guest"}</strong><small>{authUser ? "Signed in · Sign out" : "One free message"}</small></div><ChevronDown size={15}/></button>
       </div>
     </aside>
@@ -361,6 +365,7 @@ function App() {
         </aside>}
       </div>
       {toast && <div className="toast-message" role="status">{toast}<button onClick={()=>setToast("")}><X size={13}/></button></div>}
+      {legalPage && <Legal initialPage={legalPage} onClose={() => setLegalPage("")}/>}
       {authOpen && <div className="auth-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
         <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
           <button className="auth-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X size={18}/></button>
