@@ -75,9 +75,11 @@ const conversationSchema = new mongoose.Schema({
   mode: { type: String, default: "Assistant", maxlength: 40 },
   pinned: { type: Boolean, default: false },
   messages: { type: [messageSchema], default: [] },
-  updatedAt: { type: Date, default: Date.now }
+  updatedAt: { type: Date, default: Date.now },
+  expiresAt: { type: Date, default: null }
 }, { timestamps: true });
 conversationSchema.index({ updatedAt: -1 });
+conversationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 const Conversation = mongoose.models.Conversation || mongoose.model("Conversation", conversationSchema);
 let databaseState = "not_configured";
 let databaseError = null;
@@ -92,7 +94,15 @@ async function connectDatabase() {
     await mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 10000 });
     databaseState = "connected";
     databaseError = null;
-    console.log("MongoDB connected successfully.");
+    // Backfill expiry for existing conversations, then let MongoDB's TTL monitor
+    // automatically remove chats 30 days after their last activity.
+    const retentionMs = 30 * 24 * 60 * 60 * 1000;
+    await Conversation.collection.updateMany(
+      { expiresAt: { $exists: false } },
+      [{ $set: { expiresAt: { $add: ["$updatedAt", retentionMs] } } }]
+    );
+    await Conversation.collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    console.log("MongoDB connected successfully. Conversation retention: 30 days.");
   } catch (error) {
     databaseState = "error";
     databaseError = error.message;
@@ -274,7 +284,8 @@ app.get("/api/auth/me", requireAuth, async (req, res) => {
 app.get("/api/conversations", requireAuth, async (req, res) => {
   if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
   try {
-    const conversations = await Conversation.find({ userId: req.auth.sub }, { title: 1, mode: 1, pinned: 1, updatedAt: 1, messages: 1 }).sort({ pinned: -1, updatedAt: -1 }).limit(50).lean();
+    await Conversation.deleteMany({ userId: req.auth.sub, expiresAt: { $lte: new Date() } });
+    const conversations = await Conversation.find({ userId: req.auth.sub, $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] }, { title: 1, mode: 1, pinned: 1, updatedAt: 1, messages: 1 }).sort({ pinned: -1, updatedAt: -1 }).limit(50).lean();
     res.json({ conversations });
   } catch (error) { res.status(500).json({ error: "Unable to load conversation history." }); }
 });
@@ -540,6 +551,7 @@ app.post("/api/chat", async (req, res) => {
         record.messages.push({ role: "user", content: userText });
         record.messages.push({ role: "assistant", content: result.reply, provider: result.provider });
         record.updatedAt = new Date();
+        record.expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
         await record.save();
         result.conversationId = String(record._id);
         result.historySaved = true;
