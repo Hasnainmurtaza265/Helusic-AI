@@ -4,7 +4,7 @@ import {
   Activity, AudioLines, Bot, ChevronDown, CircleHelp, Code2, Compass, Cpu,
   FileText, Globe2, Image, Menu, Mic, Paperclip, Plus, Search, Send,
   Settings2, Sparkles, SquarePen, X, Zap, Command, Clock3, PanelRight,
-  MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight
+  MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight, LogIn
 } from "lucide-react";
 import "./style.css";
 import { isLikelyRomanUrdu, synthesizeRomanUrdu } from "./voice/urduTts.js";
@@ -43,12 +43,23 @@ function App() {
   const [toast, setToast] = useState("");
   const [conversationId, setConversationId] = useState(() => sessionStorage.getItem("helusic_conversation_id") || "");
   const [voiceListening, setVoiceListening] = useState(false);
+  const [authToken, setAuthToken] = useState(() => localStorage.getItem("helusic_token") || "");
+  const [authUser, setAuthUser] = useState(() => { try { return JSON.parse(localStorage.getItem("helusic_user") || "null"); } catch { return null; } });
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState("signup");
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [guestId] = useState(() => { let id = localStorage.getItem("helusic_guest_id"); if (!id) { id = window.crypto?.randomUUID?.() || ("guest-" + Date.now() + "-" + Math.random().toString(36).slice(2)); localStorage.setItem("helusic_guest_id", id); } return id; });
   const recognitionRef = React.useRef(null);
 
   React.useEffect(() => { localStorage.setItem("helusic_messages", JSON.stringify(messages.slice(-80))); }, [messages]);
   React.useEffect(() => {
     if (messages.length) return;
-    fetch(API_BASE_URL + "/api/conversations")
+    if (!authToken) return;
+    fetch(API_BASE_URL + "/api/conversations", { headers: { Authorization: "Bearer " + authToken } })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
         const latest = data?.conversations?.[0];
@@ -59,7 +70,7 @@ function App() {
         if (latest.mode) setActiveMode(latest.mode);
       })
       .catch(() => {});
-  }, []);
+  }, [authToken]);
   const activeInfo = useMemo(() => modes.find(m => m.name === activeMode) || modes[0], [activeMode]);
 
   async function sendMessage(value = prompt) {
@@ -72,10 +83,19 @@ function App() {
     try {
       const response = await fetch(API_BASE_URL + "/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next.slice(-20).map(m => ({ role: m.role, content: m.content || m.text })), mode: activeMode, model, conversationId })
+        headers: { "Content-Type": "application/json", ...(authToken ? { Authorization: "Bearer " + authToken } : {}) },
+        body: JSON.stringify({ messages: next.slice(-20).map(m => ({ role: m.role, content: m.content || m.text })), mode: activeMode, model, conversationId, guestId })
       });
       const data = await response.json();
+      if (response.status === 401 && data.code === "AUTH_REQUIRED") {
+        localStorage.removeItem("helusic_token"); localStorage.removeItem("helusic_user");
+        setAuthToken(""); setAuthUser(null); setMessages(items => items.slice(0, -1)); setPrompt(text);
+        setAuthError("Your session has expired. Please sign in again."); setAuthMode("login"); setAuthOpen(true); return;
+      }
+      if (response.status === 402 && data.code === "GUEST_LIMIT_REACHED") {
+        setMessages(items => items.slice(0, -1)); setPrompt(text);
+        setAuthError("Your free guest message is used. Sign up or log in to continue chatting."); setAuthOpen(true); return;
+      }
       if (!response.ok) throw new Error(data.error || "The AI request failed.");
       if (data.conversationId) {
         setConversationId(data.conversationId);
@@ -83,11 +103,26 @@ function App() {
       }
       setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider, sources: data.research?.sources || [], researchStatus: data.research?.status || null }]);
       if (activeMode === "Voice studio") speakReply(data.reply);
+      if (!authToken && data.guestRemaining === 0) { setAuthError("You have used your one free guest message. Create an account to continue."); setAuthOpen(true); }
     } catch (error) {
       setMessages(items => [...items, { role: "assistant", text: "⚠ " + (error.message || "Cannot reach the HELUSIC AI server. Start the backend and check your AI configuration.") }]);
     } finally { setBusy(false); }
   }
 
+  async function submitAuth(event) {
+    event.preventDefault(); setAuthBusy(true); setAuthError("");
+    try {
+      const response = await fetch(API_BASE_URL + "/api/auth/" + authMode, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: authName, email: authEmail, password: authPassword }) });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error || "Authentication failed.");
+      localStorage.setItem("helusic_token", data.token); localStorage.setItem("helusic_user", JSON.stringify(data.user));
+      setAuthToken(data.token); setAuthUser(data.user); setAuthOpen(false); setAuthPassword(""); setAuthError(""); setConversationId("");
+      sessionStorage.removeItem("helusic_conversation_id"); setToast("Welcome to HELUSIC AI, " + data.user.name + ".");
+    } catch (error) { setAuthError(error.message || "Could not complete authentication."); } finally { setAuthBusy(false); }
+  }
+  function signOut() {
+    localStorage.removeItem("helusic_token"); localStorage.removeItem("helusic_user"); setAuthToken(""); setAuthUser(null); setConversationId(""); setMessages([]);
+    sessionStorage.removeItem("helusic_conversation_id"); localStorage.removeItem("helusic_messages"); setToast("You are now signed out.");
+  }
   async function speakReply(text) {
     const spokenText = String(text || "")
       .replace(/```[\s\S]*?```/g, " ")
@@ -203,7 +238,7 @@ function App() {
       <div className="side-bottom">
         <div className="system-card"><div className="system-top"><span className="live-dot"/> SYSTEM STATUS <span className="status-live">LIVE</span></div><strong>All systems ready</strong><small>Interface running smoothly</small><div className="system-line"><i/></div></div>
         <button className="nav-item settings-item" onClick={() => setToast("Settings workspace coming soon")}><Settings2 size={17}/> Settings</button>
-        <div className="profile"><div className="avatar">H</div><div><strong>Hasnain</strong><small>Personal workspace</small></div><ChevronDown size={15}/></div>
+        <button className="profile" onClick={() => authUser ? signOut() : setAuthOpen(true)}><div className="avatar">{authUser ? authUser.name.slice(0,1).toUpperCase() : "G"}</div><div><strong>{authUser ? authUser.name : "Guest"}</strong><small>{authUser ? "Signed in · Sign out" : "One free message"}</small></div><ChevronDown size={15}/></button>
       </div>
     </aside>
 
@@ -215,23 +250,14 @@ function App() {
           <div className="model-wrap"><button className="model-pill" onClick={() => setModelOpen(v=>!v)}><span className="live-dot"/>{model}<ChevronDown size={14}/></button>{modelOpen && <div className="model-menu">{["HELUSIC Core","Local model","Auto select"].map(x=><button key={x} onClick={()=>{setModel(x);setModelOpen(false)}}>{x}{model===x && <span>✓</span>}</button>)}</div>}</div>
           <div className="online-pill"><span className="live-dot"/> Online</div>
           <button className="icon-btn rail-toggle" onClick={() => setRightOpen(v=>!v)} title="Toggle system panel"><PanelRight size={18}/></button>
-          <div className="top-avatar">H</div>
+          {authUser ? <button className="account-pill" onClick={signOut} title="Sign out"><span className="top-avatar">{(authUser.name || "U").slice(0,1).toUpperCase()}</span><span>{authUser.name.split(" ")[0]}</span></button> : <button className="account-cta" onClick={() => { setAuthMode("signup"); setAuthError(""); setAuthOpen(true); }}><LogIn size={14}/> Sign in</button>}
         </div>
       </header>
 
       <div className="workspace-layout">
         <section className="content">
-          {messages.length === 0 ? <div className="welcome">
-            <div className="orb-stage"><div className="orb-glow"/><div className="orb-ring ring-a"/><div className="orb-ring ring-b"/><Orb/></div>
-            <div className="eyebrow"><span/> YOUR PERSONAL INTELLIGENCE</div>
-            <h1>Ideas become<br/><em>something more.</em></h1>
-            <p className="welcome-copy">A space to think, create, explore, and get things done.<br className="desktop-break"/> What shall we work on today?</p>
-            <div className="suggestions">
-              <button onClick={() => sendMessage("Help me brainstorm a new project")}><span className="suggest-icon violet"><Sparkles size={17}/></span><span><b>Brainstorm ideas</b><small>Turn a thought into a plan</small></span><ArrowUpRight className="suggest-arrow" size={15}/></button>
-              <button onClick={() => sendMessage("Explain a complex topic in simple terms")}><span className="suggest-icon blue"><Globe2 size={17}/></span><span><b>Learn something</b><small>Make the complex feel simple</small></span><ArrowUpRight className="suggest-arrow" size={15}/></button>
-              <button onClick={() => sendMessage("Help me write clean code")}><span className="suggest-icon cyan"><Code2 size={17}/></span><span><b>Build with code</b><small>Bring your next idea to life</small></span><ArrowUpRight className="suggest-arrow" size={15}/></button>
-            </div>
-            <div className="quick-modes"><span>TRY A MODE</span>{modes.slice(2).map(({name,icon:Icon})=><button key={name} onClick={()=>selectMode(name)}><Icon size={13}/>{name}</button>)}</div>
+          {messages.length === 0 ? <div className="conversation empty-chat">
+            <div className="empty-chat-hero"><div className="empty-chat-orb"><Orb/></div><span className="eyebrow"><span/> YOUR AI IS READY</span><h1>HELUSIC AI</h1><p>Ask anything. Explore ideas, get help with code, or start a conversation.</p><div className="empty-prompts"><button onClick={() => sendMessage("What can you help me with?")}>What can you help me with?</button><button onClick={() => sendMessage("Help me build a project")}>Help me build a project</button><button onClick={() => sendMessage("Explain something new to me")}>Teach me something new</button></div></div>
           </div> : <div className="conversation">
             <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); window.speechSynthesis?.cancel(); }}><SquarePen size={15}/> New chat</button></div>
             {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => { if (window.helusicPendingAudio && isLikelyRomanUrdu(m.text)) { const pendingUrl = window.helusicPendingAudio; const audio = new Audio(pendingUrl); audio.onended = () => { URL.revokeObjectURL(pendingUrl); window.helusicPendingAudio = null; }; audio.play().catch(() => setToast("Tap Listen again to play the Urdu voice.")); } else speakReply(m.text); }}><AudioLines size={13}/> Listen</button>}{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
@@ -265,6 +291,24 @@ function App() {
         </aside>}
       </div>
       {toast && <div className="toast-message" role="status">{toast}<button onClick={()=>setToast("")}><X size={13}/></button></div>}
+      {authOpen && <div className="auth-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
+        <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+          <button className="auth-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X size={18}/></button>
+          <div className="auth-brand"><Orb small/><span>HELUSIC <b>AI</b></span></div>
+          <span className="auth-kicker">YOUR PERSONAL AI WORKSPACE</span>
+          <h2 id="auth-title">{authMode === "signup" ? "Create your account" : "Welcome back"}</h2>
+          <p>{authMode === "signup" ? "Sign up to keep chatting and save your conversations." : "Sign in to continue your conversations."}</p>
+          {authError && <div className="auth-error" role="alert">{authError}</div>}
+          <form onSubmit={submitAuth}>
+            {authMode === "signup" && <label>Your name<input value={authName} onChange={event => setAuthName(event.target.value)} placeholder="Your name" minLength="2" maxLength="60" required/></label>}
+            <label>Email address<input type="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" required/></label>
+            <label>Password<input type="password" value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="At least 8 characters" minLength="8" maxLength="128" autoComplete={authMode === "signup" ? "new-password" : "current-password"} required/></label>
+            <button className="auth-submit" disabled={authBusy}>{authBusy ? "Please wait…" : authMode === "signup" ? "Create account" : "Sign in"}</button>
+          </form>
+          <div className="auth-switch">{authMode === "signup" ? "Already have an account?" : "New to HELUSIC AI?"}<button onClick={() => { setAuthMode(authMode === "signup" ? "login" : "signup"); setAuthError(""); }}> {authMode === "signup" ? "Log in" : "Create account"}</button></div>
+          <small className="auth-guest-note">Your first message is free. Sign in to continue with HELUSIC AI.</small>
+        </section>
+      </div>}
     </main>
   </div>;
 }

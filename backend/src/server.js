@@ -3,6 +3,52 @@ const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
 
+const crypto = require("crypto");
+
+const JWT_SECRET = process.env.JWT_SECRET || process.env.MONGO_URI || process.env.GROQ_API_KEY || "helusic-dev-secret-change-before-deploy";
+const guestCounts = new Map();
+
+function signToken(user) {
+  const payload = Buffer.from(JSON.stringify({ sub: String(user._id), email: user.email, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 })).toString("base64url");
+  const signature = crypto.createHmac("sha256", JWT_SECRET).update(payload).digest("base64url");
+  return payload + "." + signature;
+}
+function readToken(req) {
+  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const expected = crypto.createHmac("sha256", JWT_SECRET).update(parts[0]).digest();
+  let actual;
+  try { actual = Buffer.from(parts[1], "base64url"); } catch { return null; }
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
+  try { const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString()); return payload.exp > Date.now() ? payload : null; } catch { return null; }
+}
+function requireAuth(req, res, next) {
+  const payload = readToken(req);
+  if (!payload) return res.status(401).json({ error: "Please sign in to continue.", code: "AUTH_REQUIRED" });
+  req.auth = payload;
+  next();
+}
+function hashPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return { salt, hash };
+}
+function verifyPassword(password, salt, hash) {
+  const candidate = crypto.scryptSync(password, salt, 64);
+  const saved = Buffer.from(hash, "hex");
+  return candidate.length === saved.length && crypto.timingSafeEqual(candidate, saved);
+}
+
+const userSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 60 },
+  email: { type: String, required: true, lowercase: true, trim: true, unique: true },
+  passwordHash: { type: String, required: true },
+  passwordSalt: { type: String, required: true }
+}, { timestamps: true });
+const User = mongoose.models.HelusicUser || mongoose.model("HelusicUser", userSchema);
+const guestUsageSchema = new mongoose.Schema({ guestId: { type: String, unique: true }, count: { type: Number, default: 0 } });
+const GuestUsage = mongoose.models.HelusicGuestUsage || mongoose.model("HelusicGuestUsage", guestUsageSchema);
+
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
 const OLLAMA_URL = (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
@@ -24,6 +70,7 @@ const messageSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 const conversationSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: "HelusicUser", default: null, index: true },
   title: { type: String, default: "New conversation", maxlength: 120 },
   mode: { type: String, default: "Assistant", maxlength: 40 },
   messages: { type: [messageSchema], default: [] },
@@ -152,29 +199,53 @@ async function askOllama(messages, mode, researchContext = "") {
 }
 
 app.get("/", (_req, res) => res.json({ name: "HELUSIC AI API", status: "running", version: "2.0.0" }));
-app.get("/api/conversations", async (_req, res) => {
-  if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
+app.post("/api/auth/signup", async (req, res) => {
+  if (databaseState !== "connected") return res.status(503).json({ error: "Account service is unavailable until MongoDB is connected." });
+  const name = String(req.body.name || "").trim();
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+  if (name.length < 2 || name.length > 60) return res.status(400).json({ error: "Name must be between 2 and 60 characters." });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
+  if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password must be at least 8 characters." });
   try {
-    const conversations = await Conversation.find({}, { title: 1, mode: 1, updatedAt: 1, messages: 1 })
-      .sort({ updatedAt: -1 }).limit(50).lean();
-    res.json({ conversations });
-  } catch (error) {
-    res.status(500).json({ error: "Unable to load conversation history.", detail: error.message });
-  }
+    if (await User.findOne({ email })) return res.status(409).json({ error: "An account with this email already exists." });
+    const credentials = hashPassword(password);
+    const user = await User.create({ name, email, passwordHash: credentials.hash, passwordSalt: credentials.salt });
+    return res.status(201).json({ token: signToken(user), user: { id: String(user._id), name: user.name, email: user.email } });
+  } catch (error) { return res.status(500).json({ error: "Unable to create your account." }); }
+});
+app.post("/api/auth/login", async (req, res) => {
+  if (databaseState !== "connected") return res.status(503).json({ error: "Account service is unavailable until MongoDB is connected." });
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+  try {
+    const user = await User.findOne({ email });
+    if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) return res.status(401).json({ error: "Email or password is incorrect." });
+    return res.json({ token: signToken(user), user: { id: String(user._id), name: user.name, email: user.email } });
+  } catch { return res.status(500).json({ error: "Unable to sign in right now." }); }
+});
+app.get("/api/auth/me", requireAuth, async (req, res) => {
+  const user = await User.findById(req.auth.sub).select("name email").lean();
+  if (!user) return res.status(401).json({ error: "Account not found." });
+  res.json({ user: { id: String(user._id), name: user.name, email: user.email } });
 });
 
-app.get("/api/conversations/:id", async (req, res) => {
+app.get("/api/conversations", requireAuth, async (req, res) => {
+  if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
+  try {
+    const conversations = await Conversation.find({ userId: req.auth.sub }, { title: 1, mode: 1, updatedAt: 1, messages: 1 }).sort({ updatedAt: -1 }).limit(50).lean();
+    res.json({ conversations });
+  } catch (error) { res.status(500).json({ error: "Unable to load conversation history." }); }
+});
+app.get("/api/conversations/:id", requireAuth, async (req, res) => {
   if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation ID." });
   try {
-    const conversation = await Conversation.findById(req.params.id).lean();
+    const conversation = await Conversation.findOne({ _id: req.params.id, userId: req.auth.sub }).lean();
     if (!conversation) return res.status(404).json({ error: "Conversation not found." });
     res.json({ conversation });
-  } catch (error) {
-    res.status(500).json({ error: "Unable to load conversation.", detail: error.message });
-  }
+  } catch (error) { res.status(500).json({ error: "Unable to load conversation." }); }
 });
-
 app.get("/api/health", async (_req, res) => {
   const configured = Boolean(CLOUD_API_KEY);
   let localAvailable = false;
@@ -208,6 +279,18 @@ app.post("/api/chat", async (req, res) => {
     return res.status(400).json({ error: "Send at least one user message." });
   }
   if (messages.some(m => m.content.length > 12000)) return res.status(413).json({ error: "A message is too long." });
+  const auth = readToken(req);
+  if (req.headers.authorization && !auth) return res.status(401).json({ error: "Your session has expired. Please sign in again.", code: "AUTH_REQUIRED" });
+  const guestId = String(req.body.guestId || "").slice(0, 80);
+  if (!auth && !/^[a-zA-Z0-9-]{16,80}$/.test(guestId)) return res.status(400).json({ error: "A guest session is required." });
+  if (!auth) {
+    let used = guestCounts.get(guestId) || 0;
+    if (databaseState === "connected") {
+      const usage = await GuestUsage.findOne({ guestId }).lean().catch(() => null);
+      used = usage?.count || 0;
+    }
+    if (used >= 1) return res.status(402).json({ error: "Your free guest message has been used. Create an account or sign in to keep chatting.", code: "GUEST_LIMIT_REACHED" });
+  }
   const mode = String(req.body.mode || "Assistant").slice(0, 40);
   const requested = String(req.body.model || "auto");
   const wantsResearch = mode.toLowerCase() === "research" || req.body.research === true;
@@ -247,25 +330,34 @@ app.post("/api/chat", async (req, res) => {
     if (databaseState === "connected") {
       try {
         const requestedId = req.body.conversationId;
-        const conversation = requestedId && mongoose.isValidObjectId(requestedId)
-          ? await Conversation.findById(requestedId) : null;
+        const conversation = auth && requestedId && mongoose.isValidObjectId(requestedId)
+          ? await Conversation.findOne({ _id: requestedId, userId: auth.sub }) : null;
         const userText = messages[messages.length - 1].content;
-        const record = conversation || new Conversation({
-          title: userText.slice(0, 72) || "New conversation",
-          mode
-        });
-        record.mode = mode;
-        record.messages.push({ role: "user", content: userText });
-        record.messages.push({ role: "assistant", content: result.reply, provider: result.provider });
-        record.updatedAt = new Date();
-        await record.save();
-        result.conversationId = String(record._id);
-        result.historySaved = true;
+        if (auth) {
+          const record = conversation || new Conversation({ userId: auth.sub, title: userText.slice(0, 72) || "New conversation", mode });
+          record.mode = mode;
+          record.messages.push({ role: "user", content: userText });
+          record.messages.push({ role: "assistant", content: result.reply, provider: result.provider });
+          record.updatedAt = new Date();
+          await record.save();
+          result.conversationId = String(record._id);
+          result.historySaved = true;
+        } else {
+          const usage = await GuestUsage.findOneAndUpdate({ guestId }, { $inc: { count: 1 }, $setOnInsert: { guestId } }, { upsert: true, new: true, setDefaultsOnInsert: true });
+          guestCounts.set(guestId, usage.count);
+          result.guestRemaining = Math.max(0, 1 - usage.count);
+          result.historySaved = false;
+        }
       } catch (saveError) {
         console.error("Conversation history could not be saved:", saveError.message);
         result.historySaved = false;
       }
     } else {
+      if (!auth) {
+        const used = (guestCounts.get(guestId) || 0) + 1;
+        guestCounts.set(guestId, used);
+        result.guestRemaining = Math.max(0, 1 - used);
+      }
       result.historySaved = false;
     }
     res.json(result);

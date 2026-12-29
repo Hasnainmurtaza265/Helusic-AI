@@ -19,7 +19,7 @@ This repository is configured as a Vercel multi-service project. Import the repo
 - The frontend calls `/api` on the same origin in production. No service binding is needed because these requests come from the visitor's browser through the public rewrite, not from frontend server-side code.
 - For local development, the frontend keeps using `http://localhost:4000` by default. Set `VITE_API_URL` only if you want to point it at a different backend.
 
-Add the following environment variables to the **backend service** in Vercel (as applicable): `GROQ_API_KEY`, `MONGO_URI`, and `TAVILY_API_KEY`. You can also configure `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OLLAMA_MODEL`, `SEARCH_TIMEOUT_MS`, and `AI_TIMEOUT_MS`. Do not add provider secrets to frontend variables. The browser-based Tiny Urdu voice model is downloaded separately by the frontend and does not require a speech API key.
+Add the following environment variables to the **backend service** in Vercel (as applicable): `GROQ_API_KEY`, `MONGO_URI`, `JWT_SECRET`, and `TAVILY_API_KEY`. Set `JWT_SECRET` to a long, random private value. `MONGO_URI` is required for persistent accounts, guest limits and conversation history. You can also configure `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OLLAMA_MODEL`, `SEARCH_TIMEOUT_MS`, and `AI_TIMEOUT_MS`. Do not add provider secrets to frontend variables. The browser-based Tiny Urdu voice model is downloaded separately by the frontend and does not require a speech API key.
 
 ## 1. Start the backend
 ```bash
@@ -71,6 +71,13 @@ Voice Studio now includes an experimental on-device Roman Urdu TTS path using [T
 
 The Voice Studio microphone currently requests Urdu-Pakistan recognition (`ur-PK`) through the browser Speech Recognition API. Recognition support and language availability depend on the browser and its speech service. The first Urdu playback may take longer while the ONNX model is downloaded and initialized; subsequent replies reuse the loaded model.
 
+## Accounts and guest access
+
+HELUSIC AI opens directly into the assistant workspace. Visitors can send one message without an account; after the first answer, the sign-up / log-in dialog appears. Further guest requests are rejected by the API until the visitor signs in or creates an account.
+
+Create an account with a name, email address and password (minimum 8 characters), or sign in with the same email and password. Passwords are stored as salted scrypt hashes; the API issues a signed session token. Authenticated conversations are stored against the account and the history endpoints require authentication. Guest usage is tracked in MongoDB when configured; without MongoDB, the guest counter is only held in backend memory and account creation/history are unavailable.
+
+For deployment, configure `MONGO_URI` and a strong `JWT_SECRET` on the backend service. Never put either value in a `VITE_*` frontend variable.
 ## 3. Run the backend
 ```bash
 npm run dev
