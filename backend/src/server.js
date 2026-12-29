@@ -277,10 +277,10 @@ function getLanguageDirective(messages) {
   if (requested === "english") return english;
   if (requested === "hindi") return hindi;
 
-  // Match the actual script first. A Latin-script salam is Roman Urdu-style input,
-  // not an Arabic-script request.
-  if (/[\u0600-\u06FF]/.test(latest)) return arabic;
-  if (/[\u0900-\u097F]/.test(latest)) return hindi;
+  // Match the actual script first. A Latin-script salam is Roman Urdu-style input.
+  if (/[\\u0679\\u0688\\u0691\\u06A4\\u06AF\\u06BA\\u06BE\\u06C1\\u06C3\\u06CC\\u06D2]/.test(latest)) return urdu;
+  if (/[\\u0600-\\u06FF]/.test(latest)) return arabic;
+  if (/[\\u0900-\\u097F]/.test(latest)) return hindi;
 
   const romanUrduMarkers = /\b(yrr|yaar|mujhe|mujhy|tum|tumhe|tumhara|kya|kyun|kaise|kesy|bna|bana|bnao|kr|kro|kar|kardo|chahiye|acha|achi|hai|hain|ho|hoga|hogi|nhi|nahin|mein|me|mera|meri|mere|isko|agr|agar|tou|toh|bhi|abhi|dekho|btao|batao|kese|kitna|kitni|wala|wali|se|ke|ki|ka|assalamualaikum|assalamu\s*alaikum|wa\s*alaikum\s*assalam|alhamdulillah|inshaallah|jazakallah)\b/;
   const latinLetters = (latest.match(/[a-z]/gi) || []).length;
