@@ -102,7 +102,7 @@ async function askOllama(messages, mode, researchContext = "") {
       body: JSON.stringify({
         model: LOCAL_MODEL,
         stream: false,
-        messages: [{ role: "system", content: systemPrompt(mode) }, ...messages]
+        messages: [{ role: "system", content: systemPrompt(mode, researchContext) }, ...messages]
       }),
       signal: controller.signal
     });
@@ -168,12 +168,12 @@ app.post("/api/chat", async (req, res) => {
         result = await askOpenAI(messages, mode, researchContext);
       } catch (cloudError) {
         // Hybrid mode: if cloud AI is unreachable, try the local Ollama model.
-        result = await askOllama(messages, mode);
+        result = await askOllama(messages, mode, researchContext);
         result.fallback = true;
         result.fallbackReason = cloudError.message || "Cloud provider unavailable";
       }
     } else {
-      result = await askOllama(messages, mode);
+      result = await askOllama(messages, mode, researchContext);
     }
     if (wantsResearch) {
       result.research = {
