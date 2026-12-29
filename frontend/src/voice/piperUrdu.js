@@ -9,15 +9,18 @@ function loadScript(src, ready) {
   if (ready()) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const existing = [...document.scripts].find(script => script.src === src);
-    if (existing) {
-      existing.addEventListener("load", () => ready() ? resolve() : reject(new Error("Voice runtime did not initialize.")), { once: true });
-      existing.addEventListener("error", () => reject(new Error("Unable to load the Urdu voice runtime.")), { once: true });
+    if (existing?.dataset.helusicLoaded === "true") {
+      if (ready()) resolve(); else reject(new Error("Voice runtime did not initialize."));
       return;
     }
+    if (existing) existing.remove();
     const script = document.createElement("script");
     script.src = src; script.async = true;
-    script.onload = () => ready() ? resolve() : reject(new Error("Voice runtime did not initialize."));
-    script.onerror = () => reject(new Error("Unable to load the Urdu voice runtime."));
+    script.onload = () => {
+      if (ready()) { script.dataset.helusicLoaded = "true"; resolve(); }
+      else { script.remove(); reject(new Error("Voice runtime did not initialize.")); }
+    };
+    script.onerror = () => { script.remove(); reject(new Error("Unable to load the Urdu voice runtime.")); };
     document.head.appendChild(script);
   });
 }
