@@ -122,7 +122,7 @@ export default function App() {
     ]);
   }
   async function signOut() {
-    Speech.stopAsync().catch(() => {});
+    Speech.stop().catch(() => {});
     await AsyncStorage.multiRemove(["helusic_token", "helusic_user"]);
     setToken(""); setUser(null); setMessages([]); setHistory([]); newChat();
   }
@@ -140,7 +140,7 @@ export default function App() {
   async function speak(text) {
     if (!text) return;
     try {
-      await Speech.stopAsync();
+      await Speech.stop();
       setSpeaking(true);
       Speech.speak(String(text).replace(/`{3}[\s\S]*?`{3}/g, "Code block omitted.").slice(0, 3500), {
         language: "en-US", rate: 0.92, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false)
