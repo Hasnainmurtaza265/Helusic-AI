@@ -4,8 +4,7 @@ Expo / React Native companion app connected to the existing HELUSIC AI backend.
 
 ## Backend connection
 
-The app defaults to the existing production API:
-`https://helusic-backend.vercel.app`
+The app defaults to the existing production API: `https://helusic-backend.vercel.app`.
 
 To use another deployment, create `.env` in this folder:
 
@@ -13,31 +12,38 @@ To use another deployment, create `.env` in this folder:
 EXPO_PUBLIC_API_URL=https://your-backend-domain
 ```
 
-Do not add API keys or database credentials to the mobile app. Those remain on the backend.
+Never add AI provider keys or database credentials to the mobile app. Those stay on the backend.
 
-## Included mobile features
+## Features
 
-- Existing HELUSIC account login and signup, with session restoration and expiry handling.
-- Existing AI chat endpoint and conversation persistence.
+- Existing HELUSIC account login and signup, session restoration and expired-session handling.
+- Existing AI chat endpoint, signed-in conversation persistence and saved history.
 - Assistant, Code, Create, Explore and Research chat modes.
-- Saved conversation list, open, pin, delete and new conversation actions.
-- Website Studio connected to the existing authenticated website-builder endpoint, with an in-app HTML preview and copy action.
-- Voice Studio text-to-speech using the device speech engine.
-- Settings with account information, Privacy Policy and Terms of Service.
-- Existing per-message 30-day retention policy displayed in Settings.
+- Saved conversations: open, pin, delete and start a new conversation.
+- Website Studio connected to the authenticated website-builder endpoint, with an in-app HTML preview and copy action.
+- Voice Studio speech-to-text dictation (Urdu Pakistan / English toggle) and text-to-speech playback.
+- Microphone dictation shortcut in the chat composer.
+- Settings with account information, Privacy Policy, Terms of Service and the 30-day per-message retention explanation.
 
-## Run locally
+## Install dependencies and run
 
 ```bash
 npm install
 npx expo start
 ```
 
-Scan the QR code using Expo Go. Website preview uses the native WebView module; if Expo Go reports a native-module mismatch, create a development build with EAS.
+The native speech-recognition module requires a custom development or preview build; it is not available inside the standard Expo Go app. Build an installable Android APK with EAS:
 
-## Important limitations
+```bash
+npx eas-cli login
+npx eas-cli build --platform android --profile preview
+```
+
+The APK build profile is defined in `eas.json`. After EAS completes, install the APK using the build page link.
+
+## Release notes
 
 - This is an early mobile companion, not yet a store-ready release.
-- Voice Studio currently provides spoken playback (text-to-speech); microphone speech-to-text is not included yet.
+- Native speech recognition availability and Urdu language support depend on the speech services installed on the device.
 - The app has not yet been built or tested on a physical Android device in this repository workflow.
 - iOS release builds require macOS locally or an EAS cloud build.
