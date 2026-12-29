@@ -69,3 +69,40 @@
 @media(max-width:900px){.insights-panel{display:none}.content{padding-left:28px;padding-right:28px}.rail-toggle{display:none}}
 @media(max-width:760px){.workspace-layout{display:block}.content{padding:15px 15px 14px}.online-pill{display:none}.quick-modes{max-width:360px}.orb-stage .orb-ring{width:160px}.orb-stage .ring-b{width:180px}}
 @media(prefers-reduced-motion:reduce){.orb-aura,.orb-spark,.orb-ring{animation:none!important}}
+
+
+/* Research references shown below answers in Research mode. */
+.research-sources {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(130, 150, 190, 0.2);
+  border-radius: 12px;
+  background: rgba(90, 110, 160, 0.06);
+}
+.research-sources > strong {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.research-sources a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+  font-size: 12px;
+  text-decoration: none;
+  opacity: 0.86;
+}
+.research-sources a:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+.research-note {
+  display: block;
+  margin-top: 8px;
+  opacity: 0.65;
+}
