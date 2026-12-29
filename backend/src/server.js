@@ -303,6 +303,9 @@ app.post("/api/website-builder", requireAuth, async (req, res) => {
   if (!CLOUD_API_KEY) return res.status(503).json({ error: "Website Studio needs GROQ_API_KEY configured on the backend." });
   try {
     const research = await searchWeb(prompt).catch(error => ({ available: false, reason: error.message, sources: [] }));
+    if (!research.available || !research.sources.length) {
+      return res.status(503).json({ error: "Live research is unavailable. Configure TAVILY_API_KEY and try again; Website Studio will not generate a site without research." });
+    }
     const researchContext = formatResearchContext(research.sources);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Number(process.env.WEBSITE_BUILD_TIMEOUT_MS || 90000));
