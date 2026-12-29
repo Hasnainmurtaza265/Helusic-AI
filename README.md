@@ -1,24 +1,53 @@
 # HELUSIC AI
 
-A lightweight, responsive AI assistant project with a React frontend and Node.js backend.
+A lightweight personal AI assistant with a React + Vite frontend and an Express backend. Supports a cloud model through an OpenAI-compatible API **or** a local Ollama model.
 
-## Structure
-- `frontend/` — React + Vite user interface
-- `backend/` — Express API
+## Requirements
+- Node.js 18 or newer
+- npm
+- For cloud AI: an API key from an OpenAI-compatible provider
+- For local/offline AI: [Ollama](https://ollama.com/) and a downloaded model
 
-## Run locally
-### Backend
+## 1. Start the backend
 ```bash
 cd backend
 npm install
+cp .env.example .env
+```
+Open `backend/.env` and configure ONE provider:
+
+### Cloud AI
+Set `OPENAI_API_KEY`, and optionally change `OPENAI_BASE_URL` and `OPENAI_MODEL` to the provider/model you use. The API key stays on the server and must never be placed in frontend variables.
+
+### Local / offline AI (no API key)
+Install Ollama, then download a small model:
+```bash
+ollama pull qwen2.5:0.5b
+```
+Keep Ollama running. Set `OLLAMA_MODEL=qwen2.5:0.5b` in `backend/.env`.
+
+Start the API:
+```bash
 npm run dev
 ```
+Health check: http://localhost:4000/api/health
 
-### Frontend
+## 2. Start the frontend (new terminal)
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
+Open the local URL printed by Vite (normally http://localhost:5173).
 
-The initial chat endpoint is a development placeholder. Connect a model provider or local inference runtime before expecting real AI-generated answers.
+## How provider selection works
+- Model selector **HELUSIC Core** uses the configured cloud provider when `OPENAI_API_KEY` exists; otherwise it falls back to Ollama.
+- Select **Local model** in the app to send requests to Ollama.
+- Conversation history is saved in this browser's local storage.
+- The backend accepts recent conversation context and exposes `/api/health` and `/api/models`.
+
+## Important limitations
+The core chat is real when a cloud key or local model is configured. Web browsing, image generation, speech generation/recognition, document parsing, authentication and multi-device cloud sync are separate integrations and are not falsely presented as enabled. A model cannot browse the live web unless a search tool is connected.
+
+## Android
+For Android, run the backend on a reachable computer/server or use a hosted backend. Set `VITE_API_URL` in `frontend/.env` to that backend URL before building. Ollama desktop is intended for supported computers; a low-memory Android phone is better used as a client to a hosted/local-network backend.
