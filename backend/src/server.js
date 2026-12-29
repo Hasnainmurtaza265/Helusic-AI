@@ -5,10 +5,10 @@ const cors = require("cors");
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
 const OLLAMA_URL = (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
-const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-const DEFAULT_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, "");
+const DEFAULT_MODEL = process.env.OPENAI_MODEL || "openai/gpt-oss-20b";
 const LOCAL_MODEL = process.env.OLLAMA_MODEL || "qwen2.5:0.5b";
-const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";
+const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";\n// GROQ_API_KEY is the recommended cloud credential. OPENAI_API_KEY remains supported for compatibility.\nconst CLOUD_API_KEY = process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || "";
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(",").map(x => x.trim()) : true }));
 app.use(express.json({ limit: "2mb" }));
@@ -78,7 +78,7 @@ async function askOpenAI(messages, mode, researchContext = "") {
   try {
     const response = await fetch(OPENAI_BASE_URL + "/chat/completions", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + process.env.OPENAI_API_KEY },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + CLOUD_API_KEY },
       body: JSON.stringify({
         model: DEFAULT_MODEL,
         messages: [{ role: "system", content: systemPrompt(mode, researchContext) }, ...messages],
@@ -114,7 +114,7 @@ async function askOllama(messages, mode, researchContext = "") {
 
 app.get("/", (_req, res) => res.json({ name: "HELUSIC AI API", status: "running", version: "2.0.0" }));
 app.get("/api/health", async (_req, res) => {
-  const configured = Boolean(process.env.OPENAI_API_KEY);
+  const configured = Boolean(CLOUD_API_KEY);
   let localAvailable = false;
   try {
     const r = await fetch(OLLAMA_URL + "/api/tags", { signal: AbortSignal.timeout(1800) });
@@ -134,7 +134,7 @@ app.get("/api/models", async (_req, res) => {
   } catch {}
   res.json({
     models: [
-      ...(process.env.OPENAI_API_KEY ? [{ id: DEFAULT_MODEL, provider: "cloud", label: DEFAULT_MODEL }] : []),
+      ...(CLOUD_API_KEY ? [{ id: DEFAULT_MODEL, provider: "cloud", label: DEFAULT_MODEL }] : []),
       ...localModels.map(m => ({ id: m.name, provider: "local", label: m.name }))
     ]
   });
@@ -161,7 +161,7 @@ app.post("/api/chat", async (req, res) => {
     const forceLocal = requested.toLowerCase().includes("local") || requested.includes(":");
     if (forceLocal) {
       result = await askOllama(messages, mode, researchContext);
-    } else if (process.env.OPENAI_API_KEY) {
+    } else if (CLOUD_API_KEY) {
       try {
         result = await askOpenAI(messages, mode, researchContext);
       } catch (cloudError) {
