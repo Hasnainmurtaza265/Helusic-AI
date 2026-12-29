@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity, AudioLines, Bot, ChevronDown, CircleHelp, Code2, Compass, Cpu,
-  FileText, Globe2, Image, Menu, Mic, Paperclip, Plus, Search, Send,
+  FileText, Image, Menu, Mic, Paperclip, Plus, Search, Send,
   Settings2, Sparkles, SquarePen, X, Zap, Command, Clock3, PanelRight,
   MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight, LogIn, Pin, Trash2, Download, Eye
 } from "lucide-react";
@@ -20,7 +20,6 @@ const modes = [
   { name: "Voice studio", icon: AudioLines, desc: "Talk naturally with AI" },
   { name: "Create", icon: Image, desc: "Imagine something new" },
   { name: "Code", icon: Code2, desc: "Build, debug and learn" },
-  { name: "Research", icon: Globe2, desc: "Go deeper into any topic" },
   { name: "Website Studio", icon: Code2, desc: "Research, design and build complete websites" },
   { name: "Files", icon: FileText, desc: "Understand your documents" }
 ];
@@ -293,19 +292,17 @@ function App() {
       <button className="new-chat" onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); localStorage.removeItem("helusic_messages"); setActiveMode("Assistant"); setMobileOpen(false); window.speechSynthesis?.cancel(); }}><Plus size={17}/> New conversation <span>⌘ K</span></button>
       <div className="nav-label">WORKSPACE</div>
       <nav>{modes.map(({name, icon: Icon}) => <button key={name} className={"nav-item " + (activeMode === name ? "active" : "")} onClick={() => selectMode(name)}><Icon size={17}/>{name}{name === "Assistant" && <span className="nav-pip"/>}{name === "Voice studio" && <span className="soon">BETA</span>}</button>)}</nav>
-      {authUser && <>
-        <div className="nav-label recent-label">SAVED CHATS <span className="recent-count">{savedConversations.length}</span></div>
-        <div className="recent-list">
-          {savedConversations.length ? savedConversations.map(chat => <div key={chat._id} className={"recent-chat-row " + (conversationId === chat._id ? "recent-chat-active" : "")}>
-            <button className="recent-chat" title={chat.title} onClick={() => openSavedConversation(chat)}>
-              {chat.pinned ? <Pin size={13} className="pinned-icon"/> : <MessageSquare size={14}/>}
-              <span>{chat.title || "New conversation"}</span>
-            </button>
-            <button className={"chat-action " + (chat.pinned ? "chat-action-pinned" : "")} title={chat.pinned ? "Unpin chat" : "Pin chat"} aria-label={chat.pinned ? "Unpin chat" : "Pin chat"} onClick={() => togglePinnedConversation(chat)}><Pin size={13}/></button>
-            <button className="chat-action delete-chat-action" title="Delete chat" aria-label="Delete chat" onClick={() => deleteSavedConversation(chat)}><Trash2 size={13}/></button>
-          </div>) : <div className="recent-empty"><Clock3 size={14}/><span>Your saved chats will appear here after you sign in and send a message.</span></div>}
-        </div>
-      </>}
+      <div className="nav-label recent-label">SAVED CHATS <span className="recent-count">{authUser ? savedConversations.length : "—"}</span></div>
+      <div className="recent-list">
+        {authUser ? (savedConversations.length ? savedConversations.map(chat => <div key={chat._id} className={"recent-chat-row " + (conversationId === chat._id ? "recent-chat-active" : "")}>
+          <button className="recent-chat" title={chat.title} onClick={() => openSavedConversation(chat)}>
+            {chat.pinned ? <Pin size={13} className="pinned-icon"/> : <MessageSquare size={14}/>}
+            <span>{chat.title || "New conversation"}</span>
+          </button>
+          <button className={"chat-action " + (chat.pinned ? "chat-action-pinned" : "")} title={chat.pinned ? "Unpin chat" : "Pin chat"} aria-label={chat.pinned ? "Unpin chat" : "Pin chat"} onClick={() => togglePinnedConversation(chat)}><Pin size={13}/></button>
+          <button className="chat-action delete-chat-action" title="Delete chat" aria-label="Delete chat" onClick={() => deleteSavedConversation(chat)}><Trash2 size={13}/></button>
+        </div>) : <div className="recent-empty"><Clock3 size={14}/><span>Your saved conversations will appear here after you sign in and send a message.</span></div>) : <div className="recent-empty"><MessageSquare size={14}/><span>Sign in to save chats and access your conversation history on any device.</span></div>}
+      </div>
       <div className="side-bottom">
         <button className="nav-item settings-item" onClick={() => setToast("Settings workspace coming soon")}><Settings2 size={17}/> Settings</button>
         <button className="nav-item settings-item" onClick={() => setLegalPage("privacy")}><ShieldCheck size={17}/> Privacy Policy</button>
@@ -356,7 +353,6 @@ function App() {
           </div>
           <div className="panel-section"><div className="panel-label">QUICK ACCESS</div>
             <button className="quick-link" onClick={()=>selectMode("Voice studio")}><span className="quick-link-icon violet"><AudioLines size={15}/></span><span><b>Voice studio</b><small>Talk to your assistant</small></span><ArrowUpRight size={14}/></button>
-            <button className="quick-link" onClick={()=>selectMode("Research")}><span className="quick-link-icon blue"><Globe2 size={15}/></span><span><b>Deep research</b><small>Explore any subject</small></span><ArrowUpRight size={14}/></button>
             <button className="quick-link" onClick={()=>selectMode("Website Studio")}><span className="quick-link-icon pink"><Code2 size={15}/></span><span><b>Website Studio</b><small>Research and build websites</small></span><ArrowUpRight size={14}/></button>
             <button className="quick-link" onClick={()=>selectMode("Create")}><span className="quick-link-icon pink"><WandSparkles size={15}/></span><span><b>Creative studio</b><small>Turn ideas into visuals</small></span><ArrowUpRight size={14}/></button>
           </div>
