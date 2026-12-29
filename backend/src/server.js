@@ -8,7 +8,9 @@ const OLLAMA_URL = (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(
 const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, "");
 const DEFAULT_MODEL = process.env.OPENAI_MODEL || "openai/gpt-oss-20b";
 const LOCAL_MODEL = process.env.OLLAMA_MODEL || "qwen2.5:0.5b";
-const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";\n// GROQ_API_KEY is the recommended cloud credential. OPENAI_API_KEY remains supported for compatibility.\nconst CLOUD_API_KEY = process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || "";
+const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";
+// GROQ_API_KEY is the recommended cloud credential. OPENAI_API_KEY remains supported for compatibility.
+const CLOUD_API_KEY = process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || "";
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(",").map(x => x.trim()) : true }));
 app.use(express.json({ limit: "2mb" }));
