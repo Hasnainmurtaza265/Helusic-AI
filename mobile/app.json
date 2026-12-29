@@ -24,10 +24,14 @@
       ]
     },
     "extra": {
-      "apiUrl": ""
+      "apiUrl": "",
+      "eas": {
+        "projectId": "6767a754-579e-47fe-a1a4-b61e1a2ba0bb"
+      }
     },
     "plugins": [
       "expo-speech-recognition"
-    ]
+    ],
+    "owner": "hasnainmurtazas-team"
   }
 }
