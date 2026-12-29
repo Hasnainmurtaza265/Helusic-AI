@@ -499,7 +499,11 @@ app.post("/api/chat", async (req, res) => {
         console.warn("Language-style retry failed:", languageRetryError.message);
       }
     }
-    if (isCodeGenerationRequest(messages)) {\n      try { result.codeArtifact = await generateCodeArtifact(messages, languageDirective); }\n      catch (codeError) { console.warn("Code artifact generation failed:", codeError.message); }\n    }\n    if (wantsResearch) {
+    if (isCodeGenerationRequest(messages)) {
+      try { result.codeArtifact = await generateCodeArtifact(messages, languageDirective); }
+      catch (codeError) { console.warn("Code artifact generation failed:", codeError.message); }
+    }
+    if (wantsResearch) {
       result.research = {
         performed: research.available && research.sources.length > 0,
         status: research.available ? (research.sources.length ? "completed" : "no_sources_found") : "unavailable",
