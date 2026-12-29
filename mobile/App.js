@@ -216,13 +216,13 @@ export default function App() {
   </KeyboardAvoidingView>}
 
   {screen === "Voice" && <ScrollView contentContainerStyle={s.page}>
-    <Text style={s.pageKicker}>HELUSIC AI · VOICE STUDIO</Text><Text style={s.pageTitle}>Speak with <Text style={s.cyan}>HELUSIC</Text></Text><Text style={s.sub}>Type or paste what you want HELUSIC AI to say. Your device's native text-to-speech will read it aloud.</Text>
+    <Text style={s.pageKicker}>HELUSIC AI · VOICE STUDIO</Text><Text style={s.pageTitle}>Speak with <Text style={s.cyan}>HELUSIC</Text></Text><Text style={s.sub}>Speak or type to HELUSIC AI. Dictate your prompt, then send it into Voice Studio chat or hear it read aloud.</Text>
     <View style={s.languageRow}><Text style={s.smallNote}>Speech language: {speechLanguage}</Text><Pressable onPress={() => setSpeechLanguage(v => v === "ur-PK" ? "en-US" : "ur-PK")}><Text style={s.inlineAction}>Switch language</Text></Pressable></View>
     <TextInput style={[s.input,s.voiceInput]} value={voiceText} onChangeText={setVoiceText} multiline placeholder="Speak or type something for HELUSIC AI…" placeholderTextColor="#8193a9"/>
     <Pressable style={s.secondary} onPress={() => listening ? ExpoSpeechRecognitionModule.stop() : startListening("voice")}><Text style={s.secondaryText}>{listening && listeningTarget === "voice" ? "■  Stop listening" : "🎙  Start voice input"}</Text></Pressable>
     <Pressable style={s.primary} onPress={() => speaking ? Speech.stop() : speak(voiceText)}><Text style={s.primaryText}>{speaking ? "Stop speaking" : "▶  Speak aloud"}</Text></Pressable>
     <Text style={s.smallNote}>Voice playback uses your phone's installed speech voices. Speech recognition depends on your phone speech service and selected language.</Text>
-    <Pressable style={s.secondary} onPress={() => {setScreen("Chat");setMode("Voice studio");}}><Text style={s.secondaryText}>Open voice conversation</Text></Pressable>
+    <Pressable style={s.secondary} onPress={() => {setScreen("Chat");setMode("Voice studio");setPrompt(voiceText);}}><Text style={s.secondaryText}>Continue in voice chat</Text></Pressable>
   </ScrollView>}
 
   {screen === "Website" && <ScrollView contentContainerStyle={s.page}>
