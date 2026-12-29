@@ -1,13 +1,12 @@
 package ai.helusic.mobile
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.content.ComponentName
-import ai.helusic.mobile.accessibility.HelusicAccessibilityService
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -15,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import ai.helusic.mobile.accessibility.HelusicAccessibilityService
 import ai.helusic.mobile.voice.WakeWordService
 
 class MainActivity : ComponentActivity() {
@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
             setPadding(48, 72, 48, 48)
         }
         status = TextView(this).apply {
-            text = "HELUSIC AI • Voice Assistant\n\nBackground wake-word mode is ready to configure."
+            text = "HELUSIC AI • Voice & Device Assistant\n\nChecking device-control permission…"
             textSize = 20f
         }
         val accessibility = Button(this).apply {
@@ -63,14 +63,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshAccessibilityStatus() {
-        val enabledServices = android.provider.Settings.Secure.getString(
+        val enabledServices = Settings.Secure.getString(
             contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ).orEmpty()
         val component = ComponentName(this, HelusicAccessibilityService::class.java).flattenToString()
-        val enabled = enabledServices.split(\":\").any { it.equals(component, ignoreCase = true) }
-        status.text = "HELUSIC AI • Voice & Device Assistant\\n\\nDevice control: " +
-            if (enabled) "ENABLED ✓\\nTry: open YouTube, go home, tap Search, type hello."
-            else "NOT ENABLED\\nTap Enable device control and switch on HELUSIC AI."
+        val enabled = enabledServices.split(":").any { it.equals(component, ignoreCase = true) }
+        status.text = "HELUSIC AI • Voice & Device Assistant\n\nDevice control: " +
+            if (enabled) "ENABLED ✓\nTry: open YouTube, go home, tap Search, type hello."
+            else "NOT ENABLED\nTap Enable device control and switch on HELUSIC AI."
     }
 
     private fun requestVoicePermissionsAndStart() {
