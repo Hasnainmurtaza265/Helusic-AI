@@ -53,7 +53,8 @@ function CodeArtifact({ artifact }) {
 
 function App() {
   const [prompt, setPrompt] = useState("");
-  const [messages, setMessages] = useState(() => { try { return JSON.parse(localStorage.getItem("helusic_messages") || "[]"); } catch { return []; } });
+  // Every page visit starts with a fresh conversation; history remains available in the sidebar.
+  const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeMode, setActiveMode] = useState("Assistant");
@@ -63,7 +64,7 @@ function App() {
   const [toast, setToast] = useState("");
   const [legalPage, setLegalPage] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [conversationId, setConversationId] = useState(() => sessionStorage.getItem("helusic_conversation_id") || "");
+  const [conversationId, setConversationId] = useState("");
   const [savedConversations, setSavedConversations] = useState([]);
   const [voiceListening, setVoiceListening] = useState(false);
   const [authToken, setAuthToken] = useState(() => localStorage.getItem("helusic_token") || "");
@@ -88,15 +89,7 @@ function App() {
     fetch(API_BASE_URL + "/api/conversations", { headers: { Authorization: "Bearer " + authToken } })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
-        if (cancelled || !data) return;
-        const history = data.conversations || [];
-        setSavedConversations(history);
-        if (messages.length || !history.length) return;
-        const latest = history[0];
-        setConversationId(latest._id);
-        sessionStorage.setItem("helusic_conversation_id", latest._id);
-        setMessages((latest.messages || []).map(message => ({ role: message.role, text: message.content })));
-        if (latest.mode) setActiveMode(latest.mode);
+        if (!cancelled && data) setSavedConversations(data.conversations || []);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -147,10 +140,18 @@ function App() {
       if (!response.ok) throw new Error(data.error || "Could not delete this chat.");
       setSavedConversations(items => items.filter(item => item._id !== conversation._id));
       if (conversationId === conversation._id) {
+        // Deleting the open chat immediately returns the workspace to a clean new chat.
         setConversationId("");
         sessionStorage.removeItem("helusic_conversation_id");
         setMessages([]);
         localStorage.removeItem("helusic_messages");
+        setPrompt("");
+        setActiveMode("Assistant");
+        window.speechSynthesis?.cancel();
+        if (window.helusicPendingAudio) {
+          URL.revokeObjectURL(window.helusicPendingAudio);
+          window.helusicPendingAudio = null;
+        }
       }
       setToast("Conversation deleted.");
     } catch (error) { setToast(error.message); }
