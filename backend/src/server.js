@@ -60,7 +60,27 @@ const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";
 const CLOUD_API_KEY = process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || "";
 const MONGO_URI = process.env.MONGO_URI || "";
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(",").map(x => x.trim()) : true }));
+const configuredClientOrigins = (process.env.CLIENT_ORIGIN || "")
+  .split(",")
+  .map(origin => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+// Keep explicitly configured origins, local development, and Vercel production / preview
+// deployments working. CLIENT_ORIGIN is often left at localhost during the first deploy.
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || !configuredClientOrigins.length || configuredClientOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    let isVercelDeployment = false;
+    try {
+      const parsed = new URL(origin);
+      isVercelDeployment = parsed.protocol === "https:" && parsed.hostname.endsWith(".vercel.app");
+    } catch {}
+    if (isVercelDeployment) return callback(null, true);
+    return callback(new Error("This website origin is not allowed by the HELUSIC AI API CORS policy."));
+  }
+}));
 app.use(express.json({ limit: "2mb" }));
 
 const messageSchema = new mongoose.Schema({
