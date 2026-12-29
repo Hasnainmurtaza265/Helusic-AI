@@ -73,6 +73,7 @@ const conversationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: "HelusicUser", default: null, index: true },
   title: { type: String, default: "New conversation", maxlength: 120 },
   mode: { type: String, default: "Assistant", maxlength: 40 },
+  pinned: { type: Boolean, default: false },
   messages: { type: [messageSchema], default: [] },
   updatedAt: { type: Date, default: Date.now }
 }, { timestamps: true });
@@ -233,7 +234,7 @@ app.get("/api/auth/me", requireAuth, async (req, res) => {
 app.get("/api/conversations", requireAuth, async (req, res) => {
   if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
   try {
-    const conversations = await Conversation.find({ userId: req.auth.sub }, { title: 1, mode: 1, updatedAt: 1, messages: 1 }).sort({ updatedAt: -1 }).limit(50).lean();
+    const conversations = await Conversation.find({ userId: req.auth.sub }, { title: 1, mode: 1, pinned: 1, updatedAt: 1, messages: 1 }).sort({ pinned: -1, updatedAt: -1 }).limit(50).lean();
     res.json({ conversations });
   } catch (error) { res.status(500).json({ error: "Unable to load conversation history." }); }
 });
@@ -245,6 +246,29 @@ app.get("/api/conversations/:id", requireAuth, async (req, res) => {
     if (!conversation) return res.status(404).json({ error: "Conversation not found." });
     res.json({ conversation });
   } catch (error) { res.status(500).json({ error: "Unable to load conversation." }); }
+});
+app.patch("/api/conversations/:id/pin", requireAuth, async (req, res) => {
+  if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected." });
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation ID." });
+  try {
+    const pinned = req.body?.pinned === true;
+    const conversation = await Conversation.findOneAndUpdate(
+      { _id: req.params.id, userId: req.auth.sub },
+      { $set: { pinned } },
+      { new: true, projection: { title: 1, pinned: 1, updatedAt: 1 } }
+    ).lean();
+    if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+    res.json({ conversation });
+  } catch { res.status(500).json({ error: "Unable to update this conversation." }); }
+});
+app.delete("/api/conversations/:id", requireAuth, async (req, res) => {
+  if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected." });
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation ID." });
+  try {
+    const deleted = await Conversation.findOneAndDelete({ _id: req.params.id, userId: req.auth.sub });
+    if (!deleted) return res.status(404).json({ error: "Conversation not found." });
+    res.json({ success: true });
+  } catch { res.status(500).json({ error: "Unable to delete this conversation." }); }
 });
 app.get("/api/health", async (_req, res) => {
   const configured = Boolean(CLOUD_API_KEY);

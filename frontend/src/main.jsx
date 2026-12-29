@@ -4,7 +4,7 @@ import {
   Activity, AudioLines, Bot, ChevronDown, CircleHelp, Code2, Compass, Cpu,
   FileText, Globe2, Image, Menu, Mic, Paperclip, Plus, Search, Send,
   Settings2, Sparkles, SquarePen, X, Zap, Command, Clock3, PanelRight,
-  MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight, LogIn
+  MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight, LogIn, Pin, Trash2
 } from "lucide-react";
 import "./style.css";
 import { isLikelyRomanUrdu, synthesizeRomanUrdu } from "./voice/urduTts.js";
@@ -101,6 +101,40 @@ function App() {
     window.speechSynthesis?.cancel();
   }
 
+  async function togglePinnedConversation(conversation) {
+    try {
+      const response = await fetch(API_BASE_URL + "/api/conversations/" + conversation._id + "/pin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + authToken },
+        body: JSON.stringify({ pinned: !conversation.pinned })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update this chat.");
+      await refreshSavedConversations();
+      setToast(data.conversation.pinned ? "Chat pinned to the top." : "Chat unpinned.");
+    } catch (error) { setToast(error.message); }
+  }
+
+  async function deleteSavedConversation(conversation) {
+    if (!window.confirm("Delete this conversation permanently?")) return;
+    try {
+      const response = await fetch(API_BASE_URL + "/api/conversations/" + conversation._id, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + authToken }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not delete this chat.");
+      setSavedConversations(items => items.filter(item => item._id !== conversation._id));
+      if (conversationId === conversation._id) {
+        setConversationId("");
+        sessionStorage.removeItem("helusic_conversation_id");
+        setMessages([]);
+        localStorage.removeItem("helusic_messages");
+      }
+      setToast("Conversation deleted.");
+    } catch (error) { setToast(error.message); }
+  }
+
   async function sendMessage(value = prompt) {
     const text = value.trim();
     if (!text || busy) return;
@@ -170,51 +204,15 @@ function App() {
     window.speechSynthesis?.cancel();
     if (window.helusicPendingAudio) URL.revokeObjectURL(window.helusicPendingAudio);
     window.helusicPendingAudio = null;
-    if (/[\u0600-\u06FF]/.test(spokenText)) {
-      try {
-        setToast("Preparing Pakistani Urdu voice… the first download is about 65 MB.");
-        const audioUrl = await synthesizePakistaniUrdu(spokenText);
-        const audio = new Audio(audioUrl);
-        audio.onended = () => { URL.revokeObjectURL(audioUrl); if (window.helusicPendingAudio === audioUrl) window.helusicPendingAudio = null; };
-        audio.onerror = () => URL.revokeObjectURL(audioUrl);
-        try { await audio.play(); setToast(""); }
-        catch { window.helusicPendingAudio = audioUrl; setToast("Pakistani Urdu voice is ready. Press Listen to play the reply."); }
-        return;
-      } catch (error) {
-        console.warn("Piper Fasih Urdu voice unavailable; using browser speech synthesis:", error);
-        setToast("Pakistani Urdu voice could not load. " + (error?.message || "Check your connection and reload.") + " Using browser voice.");
-      }
-    }
-    if (isLikelyRomanUrdu(spokenText)) {
-      try {
-        setToast("Loading Pakistani Urdu voice…");
-        const audioUrl = await synthesizeRomanUrdu(spokenText);
-        const audio = new Audio(audioUrl);
-        audio.onended = () => URL.revokeObjectURL(audioUrl);
-        audio.onerror = () => URL.revokeObjectURL(audioUrl);
-        try {
-          await audio.play();
-          setToast("");
-        } catch {
-          setToast("Urdu voice is ready. Press Listen to play the reply.");
-          window.helusicPendingAudio = audioUrl;
-        }
-        return;
-      } catch (error) {
-        console.warn("Tiny Urdu TTS unavailable; using browser speech synthesis:", error);
-        setToast("Pakistani Urdu voice could not load. Using the browser voice instead.");
-      }
-    }
+    // Temporarily use the browser's English voice for every reply; Urdu neural TTS is disabled.
     if (!("speechSynthesis" in window)) return;
     const utterance = new SpeechSynthesisUtterance(spokenText);
-    utterance.rate = 1;
+    utterance.lang = "en-US";
+    utterance.rate = 0.94;
     utterance.pitch = 1;
-    const hasUrduScript = /[\u0600-\u06FF]/.test(spokenText);
-    const hasHindiScript = /[\u0900-\u097F]/.test(spokenText);
-    const language = hasHindiScript ? /^hi/i : hasUrduScript ? /^ur/i : /^en/i;
     const voices = window.speechSynthesis.getVoices();
-    const preferred = voices.find(voice => language.test(voice.lang) && /natural|google|microsoft/i.test(voice.name))
-      || voices.find(voice => language.test(voice.lang));
+    const preferred = voices.find(voice => /^en[-_]/i.test(voice.lang) && /natural|google|microsoft|online/i.test(voice.name))
+      || voices.find(voice => /^en[-_]/i.test(voice.lang));
     if (preferred) utterance.voice = preferred;
     window.speechSynthesis.speak(utterance);
   }
@@ -277,7 +275,14 @@ function App() {
       {authUser && <>
         <div className="nav-label recent-label">SAVED CHATS <span className="recent-count">{savedConversations.length}</span></div>
         <div className="recent-list">
-          {savedConversations.length ? savedConversations.map(chat => <button key={chat._id} className={"recent-chat " + (conversationId === chat._id ? "recent-chat-active" : "")} title={chat.title} onClick={() => openSavedConversation(chat)}><MessageSquare size={14}/><span>{chat.title || "New conversation"}</span></button>) : <div className="recent-empty"><Clock3 size={14}/><span>Your saved chats will appear here after you sign in and send a message.</span></div>}
+          {savedConversations.length ? savedConversations.map(chat => <div key={chat._id} className={"recent-chat-row " + (conversationId === chat._id ? "recent-chat-active" : "")}>
+            <button className="recent-chat" title={chat.title} onClick={() => openSavedConversation(chat)}>
+              {chat.pinned ? <Pin size={13} className="pinned-icon"/> : <MessageSquare size={14}/>}
+              <span>{chat.title || "New conversation"}</span>
+            </button>
+            <button className={"chat-action " + (chat.pinned ? "chat-action-pinned" : "")} title={chat.pinned ? "Unpin chat" : "Pin chat"} aria-label={chat.pinned ? "Unpin chat" : "Pin chat"} onClick={() => togglePinnedConversation(chat)}><Pin size={13}/></button>
+            <button className="chat-action delete-chat-action" title="Delete chat" aria-label="Delete chat" onClick={() => deleteSavedConversation(chat)}><Trash2 size={13}/></button>
+          </div>) : <div className="recent-empty"><Clock3 size={14}/><span>Your saved chats will appear here after you sign in and send a message.</span></div>}
         </div>
       </>}
       <div className="side-bottom">

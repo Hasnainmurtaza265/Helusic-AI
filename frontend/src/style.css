@@ -189,3 +189,15 @@
 .recent-empty svg{flex:0 0 auto;margin-top:1px}
 .side-bottom{flex-shrink:0}
 @media(max-width:760px){.sidebar{overflow-y:auto}.recent-list{max-height:30vh}}
+
+/* Saved chat controls: pin and delete actions appear on hover (always visible on touch). */
+.recent-chat-row{display:flex;align-items:center;gap:2px;min-width:0;border-radius:7px}
+.recent-chat-row:hover,.recent-chat-row.recent-chat-active{background:#142238}
+.recent-chat-row .recent-chat{flex:1;min-width:0;width:auto;background:transparent}
+.recent-chat-row.recent-chat-active .recent-chat{color:#dff5ff}
+.chat-action{width:25px;height:27px;flex:0 0 25px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#7187a1;opacity:0;transition:opacity .16s,background .16s,color .16s}
+.recent-chat-row:hover .chat-action,.recent-chat-row:focus-within .chat-action{opacity:1}
+.chat-action:hover{background:#233b57;color:#dff5ff}
+.chat-action-pinned,.pinned-icon{color:#6bdcff}
+.delete-chat-action:hover{background:#542b3a;color:#ff9aaa}
+@media(max-width:760px){.chat-action{opacity:1}}
