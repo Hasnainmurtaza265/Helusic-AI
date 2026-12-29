@@ -30,7 +30,7 @@ function Orb({ small = false }) {
 
 function App() {
   const [prompt, setPrompt] = useState("");
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => { try { return JSON.parse(localStorage.getItem("helusic_messages") || "[]"); } catch { return []; } });
   const [busy, setBusy] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeMode, setActiveMode] = useState("Assistant");
@@ -39,12 +39,14 @@ function App() {
   const [rightOpen, setRightOpen] = useState(true);
   const [toast, setToast] = useState("");
 
+  React.useEffect(() => { localStorage.setItem("helusic_messages", JSON.stringify(messages.slice(-80))); }, [messages]);
   const activeInfo = useMemo(() => modes.find(m => m.name === activeMode) || modes[0], [activeMode]);
 
   async function sendMessage(value = prompt) {
     const text = value.trim();
     if (!text || busy) return;
-    setMessages(items => [...items, { role: "user", text }]);
+    const next = [...messages, { role: "user", content: text }];
+    setMessages(next.map(m => ({ role: m.role, text: m.content || m.text })));
     setPrompt("");
     setBusy(true);
     try {
@@ -52,12 +54,13 @@ function App() {
       const response = await fetch(base + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, mode: activeMode, model })
+        body: JSON.stringify({ messages: next.slice(-20).map(m => ({ role: m.role, content: m.content || m.text })), mode: activeMode, model })
       });
       const data = await response.json();
-      setMessages(items => [...items, { role: "assistant", text: data.reply || "The assistant service is not configured yet. Connect an AI model in the backend to enable responses." }]);
-    } catch {
-      setMessages(items => [...items, { role: "assistant", text: "I can't reach the HELUSIC AI server right now. Start the backend and try again." }]);
+      if (!response.ok) throw new Error(data.error || "The AI request failed.");
+      setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider }]);
+    } catch (error) {
+      setMessages(items => [...items, { role: "assistant", text: "⚠ " + (error.message || "Cannot reach the HELUSIC AI server. Start the backend and check your AI configuration.") }]);
     } finally { setBusy(false); }
   }
 
@@ -71,7 +74,7 @@ function App() {
   return <div className="app-shell">
     <aside className={mobileOpen ? "sidebar sidebar-open" : "sidebar"}>
       <div className="brand"><Orb small /><div><strong>HELUSIC<span> AI</span></strong><small>INTELLIGENCE, REIMAGINED</small></div><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button></div>
-      <button className="new-chat" onClick={() => { setMessages([]); setActiveMode("Assistant"); setMobileOpen(false); }}><Plus size={17}/> New conversation <span>⌘ K</span></button>
+      <button className="new-chat" onClick={() => { setMessages([]); localStorage.removeItem("helusic_messages"); setActiveMode("Assistant"); setMobileOpen(false); }}><Plus size={17}/> New conversation <span>⌘ K</span></button>
       <div className="nav-label">WORKSPACE</div>
       <nav>{modes.map(({name, icon: Icon}) => <button key={name} className={"nav-item " + (activeMode === name ? "active" : "")} onClick={() => selectMode(name)}><Icon size={17}/>{name}{name === "Assistant" && <span className="nav-pip"/>}{name === "Voice studio" && <span className="soon">BETA</span>}</button>)}</nav>
       <div className="nav-label recent-label">RECENT CONVERSATIONS</div>
