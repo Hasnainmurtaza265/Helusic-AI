@@ -1,35 +1,58 @@
-const ORT_BASE = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/";
-const PHONEMIZER_BASE = "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/";
+const ORT_SOURCES = [
+  { script: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.wasm.min.js", base: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/" },
+  { script: "https://unpkg.com/onnxruntime-web@1.18.0/dist/ort.wasm.min.js", base: "https://unpkg.com/onnxruntime-web@1.18.0/dist/" }
+];
+const PHONEMIZER_SOURCES = [
+  { script: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.js", base: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/" },
+  { script: "https://unpkg.com/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.js", base: "https://unpkg.com/@diffusionstudio/piper-wasm@1.0.0/build/" },
+  { script: "https://raw.githubusercontent.com/diffusionstudio/piper-wasm/main/build/piper_phonemize.js", base: "https://raw.githubusercontent.com/diffusionstudio/piper-wasm/main/build/" }
+];
+let ortBase = ORT_SOURCES[0].base;
+let phonemizerBase = PHONEMIZER_SOURCES[0].base;
 const MODEL_BASE = "https://huggingface.co/IhorShevchuk/piper-voice-ur-fasih/resolve/main/";
 const MODEL_FILE = "ur_PK-fasih-medium-model.onnx";
 let enginePromise;
 let phonemizerPromise;
 
-function loadScript(src, ready) {
+function loadScriptSource(source, ready) {
   if (ready()) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const existing = [...document.scripts].find(script => script.src === src);
-    if (existing?.dataset.helusicLoaded === "true") {
-      if (ready()) resolve(); else reject(new Error("Voice runtime did not initialize."));
-      return;
-    }
+    const existing = [...document.scripts].find(script => script.src === source.script);
+    if (existing?.dataset.helusicLoaded === "true" && ready()) { resolve(); return; }
     if (existing) existing.remove();
     const script = document.createElement("script");
-    script.src = src; script.async = true;
+    script.src = source.script;
+    script.async = true;
     script.onload = () => {
       if (ready()) { script.dataset.helusicLoaded = "true"; resolve(); }
-      else { script.remove(); reject(new Error("Voice runtime did not initialize.")); }
+      else { script.remove(); reject(new Error("The voice library loaded but did not initialize.")); }
     };
-    script.onerror = () => { script.remove(); reject(new Error("Unable to load the Urdu voice runtime.")); };
+    script.onerror = () => { script.remove(); reject(new Error("Could not download " + source.script)); };
     document.head.appendChild(script);
   });
 }
 
+async function loadFirstAvailable(sources, ready, label) {
+  const errors = [];
+  for (const source of sources) {
+    try {
+      await loadScriptSource(source, ready);
+      return source;
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
+  throw new Error(label + " could not load from available CDNs. " + errors.join(" | "));
+}
+
 async function getRuntime() {
-  await loadScript(ORT_BASE + "ort.wasm.min.js", () => Boolean(window.ort?.InferenceSession));
-  await loadScript(PHONEMIZER_BASE + "piper_phonemize.js", () => typeof window.createPiperPhonemize === "function");
-  window.ort.env.wasm.wasmPaths = ORT_BASE;
-  window.ort.env.wasm.numThreads = window.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 1) : 1;
+  const ortSource = await loadFirstAvailable(ORT_SOURCES, () => Boolean(window.ort?.InferenceSession), "ONNX Runtime");
+  ortBase = ortSource.base;
+  const phonemizerSource = await loadFirstAvailable(PHONEMIZER_SOURCES, () => typeof window.createPiperPhonemize === "function", "Urdu phonemizer");
+  phonemizerBase = phonemizerSource.base;
+  window.ort.env.wasm.wasmPaths = ortBase;
+  // Single-threaded WASM works without special cross-origin isolation headers.
+  window.ort.env.wasm.numThreads = 1;
   return window.ort;
 }
 
@@ -40,13 +63,13 @@ async function getPhonemizer() {
       const module = await window.createPiperPhonemize({
         print: line => output.push(JSON.parse(line)),
         printErr: line => console.warn("[HELUSIC Urdu phonemizer]", line),
-        locateFile: file => PHONEMIZER_BASE + file
+        locateFile: file => phonemizerBase + file
       });
       return {
         phonemize(text) {
           output = [];
           const code = module.callMain(["--espeak_data", "/espeak-ng-data", "--language", "ur", "--input", JSON.stringify([{ text }])]);
-          if (code !== 0 || !output[0]?.phoneme_ids?.length) throw new Error("Urdu phonemization failed.");
+          if (code !== 0 || !output[0]?.phoneme_ids?.length) throw new Error("Urdu phonemization failed. The Urdu eSpeak data or input text may not have loaded correctly.");
           return output[0].phoneme_ids;
         }
       };
@@ -60,9 +83,9 @@ async function getEngine() {
     enginePromise = (async () => {
       const ort = await getRuntime();
       const [modelResponse, configResponse] = await Promise.all([fetch(MODEL_BASE + MODEL_FILE), fetch(MODEL_BASE + MODEL_FILE + ".json")]);
-      if (!modelResponse.ok || !configResponse.ok) throw new Error("Could not download the Pakistani Urdu voice model.");
+      if (!modelResponse.ok || !configResponse.ok) throw new Error("Could not download the Pakistani Urdu voice model (model: " + modelResponse.status + ", config: " + configResponse.status + ").");
       const [modelBuffer, config] = await Promise.all([modelResponse.arrayBuffer(), configResponse.json()]);
-      const session = await ort.InferenceSession.create(modelBuffer, { executionProviders: ["wasm"] });
+      const session = await ort.InferenceSession.create(new Uint8Array(modelBuffer), { executionProviders: ["wasm"] });
       const sampleRate = config.audio?.sample_rate || 22050;
       const inference = config.inference || {};
       const eos = config.phoneme_id_map?.["$"]?.[0] ?? 2;

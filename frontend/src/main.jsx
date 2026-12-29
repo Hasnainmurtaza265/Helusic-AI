@@ -182,7 +182,7 @@ function App() {
         return;
       } catch (error) {
         console.warn("Piper Fasih Urdu voice unavailable; using browser speech synthesis:", error);
-        setToast("Pakistani Urdu voice could not load. Trying the browser voice instead.");
+        setToast("Pakistani Urdu voice could not load. " + (error?.message || "Check your connection and reload.") + " Using browser voice.");
       }
     }
     if (isLikelyRomanUrdu(spokenText)) {
