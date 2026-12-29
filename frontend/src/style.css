@@ -201,3 +201,22 @@
 .chat-action-pinned,.pinned-icon{color:#6bdcff}
 .delete-chat-action:hover{background:#542b3a;color:#ff9aaa}
 @media(max-width:760px){.chat-action{opacity:1}}
+
+
+/* Chat alignment: assistant messages stay on the left; user messages sit on the right. */
+.message{align-items:flex-start}
+.message.assistant{justify-content:flex-start}
+.message.user{flex-direction:row-reverse;justify-content:flex-start}
+.message.user>.user-mark{flex:0 0 35px}
+.message.user>div:last-child{text-align:right;max-width:min(82%,650px)}
+.message.user>div:last-child small{display:block;text-align:right}
+.message.user>div:last-child p{display:inline-block;max-width:100%;margin:7px 0 0;padding:11px 15px;border:1px solid #4d9bd044;border-radius:15px 4px 15px 15px;background:linear-gradient(135deg,#173b5d,#172b4a);color:#eff8ff;text-align:left;overflow-wrap:anywhere}
+.message.assistant>div:last-child{max-width:88%}
+.message.assistant>div:last-child p{overflow-wrap:anywhere}
+@media(max-width:520px){
+  .message{gap:9px;margin-bottom:21px}
+  .message-mark,.message.user>.user-mark{width:30px;height:30px;flex-basis:30px}
+  .message.user>div:last-child{max-width:84%}
+  .message.user>div:last-child p{padding:10px 12px;font-size:12px}
+  .message.assistant>div:last-child{max-width:calc(100% - 40px)}
+}
