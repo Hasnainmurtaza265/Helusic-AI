@@ -1,24 +1,43 @@
 # HELUSIC AI Mobile
 
-React Native app powered by Expo. It connects to the existing HELUSIC AI Express backend; it does not create a second database or duplicate AI service.
+Expo / React Native companion app connected to the existing HELUSIC AI backend.
 
-## Setup
+## Backend connection
 
-1. Install Node.js LTS.
-2. From this folder run `npm install`.
-3. Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_URL` to the deployed HELUSIC backend URL (no trailing slash).
-4. Run `npx expo start` and scan the QR code with Expo Go.
+The app defaults to the existing production API:
+`https://helusic-backend.vercel.app`
 
-## Current starter features
+To use another deployment, create `.env` in this folder:
 
-- Sign in and sign up using the existing backend.
-- Auth token and profile persisted on the device.
-- Chat with HELUSIC AI using the existing `POST /api/chat` endpoint.
-- Load and reopen saved conversations from MongoDB.
+```env
+EXPO_PUBLIC_API_URL=https://your-backend-domain
+```
 
-## Notes
+Do not add API keys or database credentials to the mobile app. Those remain on the backend.
 
-- This is an initial React Native starter, not a finished store release.
-- The existing `android/` folder is a separate experimental native Android voice companion; this `mobile/` folder is the Expo / React Native app.
-- Add the deployed backend URL to `.env` locally. Do not commit private keys or production secrets.
-- Build and test on a physical Android device before release. iOS requires macOS or an EAS cloud build.
+## Included mobile features
+
+- Existing HELUSIC account login and signup, with session restoration and expiry handling.
+- Existing AI chat endpoint and conversation persistence.
+- Assistant, Code, Create, Explore and Research chat modes.
+- Saved conversation list, open, pin, delete and new conversation actions.
+- Website Studio connected to the existing authenticated website-builder endpoint, with an in-app HTML preview and copy action.
+- Voice Studio text-to-speech using the device speech engine.
+- Settings with account information, Privacy Policy and Terms of Service.
+- Existing per-message 30-day retention policy displayed in Settings.
+
+## Run locally
+
+```bash
+npm install
+npx expo start
+```
+
+Scan the QR code using Expo Go. Website preview uses the native WebView module; if Expo Go reports a native-module mismatch, create a development build with EAS.
+
+## Important limitations
+
+- This is an early mobile companion, not yet a store-ready release.
+- Voice Studio currently provides spoken playback (text-to-speech); microphone speech-to-text is not included yet.
+- The app has not yet been built or tested on a physical Android device in this repository workflow.
+- iOS release builds require macOS locally or an EAS cloud build.
