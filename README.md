@@ -10,6 +10,17 @@ A lightweight personal AI assistant with a React + Vite frontend and an Express 
 - For local/offline AI: [Ollama](https://ollama.com/) and a downloaded model
 - For web research: a [Tavily API key](https://tavily.com/)
 
+## Deploy the frontend and backend together on Vercel
+
+This repository is configured as a Vercel multi-service project. Import the repository with its root directory set to `./`; Vercel uses the root `vercel.json` to build the `frontend` and `backend` services independently and route requests on one domain.
+
+- The **frontend** is public at `/`.
+- The **backend** is public only through `/api/*`; its service root is not exposed as a catch-all website.
+- The frontend calls `/api` on the same origin in production. No service binding is needed because these requests come from the visitor's browser through the public rewrite, not from frontend server-side code.
+- For local development, the frontend keeps using `http://localhost:4000` by default. Set `VITE_API_URL` only if you want to point it at a different backend.
+
+Add the following environment variables to the **backend service** in Vercel (as applicable): `GROQ_API_KEY`, `MONGO_URI`, and `TAVILY_API_KEY`. You can also configure `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OLLAMA_MODEL`, `SEARCH_TIMEOUT_MS`, and `AI_TIMEOUT_MS`. Do not add provider secrets to frontend variables. The browser-based Tiny Urdu voice model is downloaded separately by the frontend and does not require a speech API key.
+
 ## 1. Start the backend
 ```bash
 cd backend

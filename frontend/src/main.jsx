@@ -9,6 +9,8 @@ import {
 import "./style.css";
 import { isLikelyRomanUrdu, synthesizeRomanUrdu } from "./voice/urduTts.js";
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:4000" : "")).replace(/\/$/, "");
+
 const modes = [
   { name: "Assistant", icon: Sparkles, desc: "Your everyday intelligence" },
   { name: "Explore", icon: Compass, desc: "Discover ideas and answers" },
@@ -46,8 +48,7 @@ function App() {
   React.useEffect(() => { localStorage.setItem("helusic_messages", JSON.stringify(messages.slice(-80))); }, [messages]);
   React.useEffect(() => {
     if (messages.length) return;
-    const base = import.meta.env.VITE_API_URL || "http://localhost:4000";
-    fetch(base + "/api/conversations")
+    fetch(API_BASE_URL + "/api/conversations")
       .then(response => response.ok ? response.json() : null)
       .then(data => {
         const latest = data?.conversations?.[0];
@@ -69,8 +70,7 @@ function App() {
     setPrompt("");
     setBusy(true);
     try {
-      const base = import.meta.env.VITE_API_URL || "http://localhost:4000";
-      const response = await fetch(base + "/api/chat", {
+      const response = await fetch(API_BASE_URL + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: next.slice(-20).map(m => ({ role: m.role, content: m.content || m.text })), mode: activeMode, model, conversationId })
