@@ -32,7 +32,8 @@ npm run dev
 ```
 Health check: http://localhost:4000/api/health
 
-## 2. Start the frontend (new terminal)
+## 2. Enable live web research
+HELUSIC AI's Research mode can search the web before generating an answer. It passes retrieved source extracts to the selected AI model and returns source titles and URLs in the API response.\n\n1. Create an API key at [Tavily](https://tavily.com/).\n2. Add it to `backend/.env` as `TAVILY_API_KEY=your_key`.\n3. Restart or redeploy the backend.\n4. Select **Research** mode in the frontend.\n\nIf the key is missing or search fails, the API reports research as unavailable rather than pretending that browsing occurred. The client should render the returned `research.sources` links. Sources help users verify claims, but search and citations do not guarantee correctness. Research currently runs in Research mode or when `research: true` is sent to `POST /api/chat`.\n\n## 3. Start the frontend (new terminal)
 ```bash
 cd frontend
 npm install
