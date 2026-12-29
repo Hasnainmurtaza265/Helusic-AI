@@ -1,6 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const mongoose = require("mongoose");
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
@@ -11,9 +12,45 @@ const LOCAL_MODEL = process.env.OLLAMA_MODEL || "qwen2.5:0.5b";
 const TAVILY_API_KEY = process.env.TAVILY_API_KEY || "";
 // GROQ_API_KEY is the recommended cloud credential. OPENAI_API_KEY remains supported for compatibility.
 const CLOUD_API_KEY = process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || "";
+const MONGO_URI = process.env.MONGO_URI || "";
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(",").map(x => x.trim()) : true }));
 app.use(express.json({ limit: "2mb" }));
+
+const messageSchema = new mongoose.Schema({
+  role: { type: String, enum: ["user", "assistant"], required: true },
+  content: { type: String, required: true },
+  provider: { type: String, default: null },
+  createdAt: { type: Date, default: Date.now }
+});
+const conversationSchema = new mongoose.Schema({
+  title: { type: String, default: "New conversation", maxlength: 120 },
+  mode: { type: String, default: "Assistant", maxlength: 40 },
+  messages: { type: [messageSchema], default: [] },
+  updatedAt: { type: Date, default: Date.now }
+}, { timestamps: true });
+conversationSchema.index({ updatedAt: -1 });
+const Conversation = mongoose.models.Conversation || mongoose.model("Conversation", conversationSchema);
+let databaseState = "not_configured";
+let databaseError = null;
+
+async function connectDatabase() {
+  if (!MONGO_URI) {
+    databaseState = "not_configured";
+    console.warn("MongoDB is not configured. Add MONGO_URI to enable cloud conversation history.");
+    return;
+  }
+  try {
+    await mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+    databaseState = "connected";
+    databaseError = null;
+    console.log("MongoDB connected successfully.");
+  } catch (error) {
+    databaseState = "error";
+    databaseError = error.message;
+    console.error("MongoDB connection failed:", error.message);
+  }
+}
 
 function normalizeMessages(body) {
   const input = Array.isArray(body.messages) ? body.messages : [{ role: "user", content: body.message || "" }];
@@ -115,6 +152,29 @@ async function askOllama(messages, mode, researchContext = "") {
 }
 
 app.get("/", (_req, res) => res.json({ name: "HELUSIC AI API", status: "running", version: "2.0.0" }));
+app.get("/api/conversations", async (_req, res) => {
+  if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
+  try {
+    const conversations = await Conversation.find({}, { title: 1, mode: 1, updatedAt: 1, messages: 1 })
+      .sort({ updatedAt: -1 }).limit(50).lean();
+    res.json({ conversations });
+  } catch (error) {
+    res.status(500).json({ error: "Unable to load conversation history.", detail: error.message });
+  }
+});
+
+app.get("/api/conversations/:id", async (req, res) => {
+  if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation ID." });
+  try {
+    const conversation = await Conversation.findById(req.params.id).lean();
+    if (!conversation) return res.status(404).json({ error: "Conversation not found." });
+    res.json({ conversation });
+  } catch (error) {
+    res.status(500).json({ error: "Unable to load conversation.", detail: error.message });
+  }
+});
+
 app.get("/api/health", async (_req, res) => {
   const configured = Boolean(CLOUD_API_KEY);
   let localAvailable = false;
@@ -125,6 +185,7 @@ app.get("/api/health", async (_req, res) => {
   res.json({
     ok: true, service: "helusic-ai-api",
     providers: { cloudConfigured: configured, localAvailable },
+    database: { status: databaseState, error: databaseError },
     defaultProvider: configured ? "cloud" : localAvailable ? "local" : "not-configured"
   });
 });
@@ -183,6 +244,30 @@ app.post("/api/chat", async (req, res) => {
         sources: research.sources.map(({ title, url }) => ({ title, url }))
       };
     }
+    if (databaseState === "connected") {
+      try {
+        const requestedId = req.body.conversationId;
+        const conversation = requestedId && mongoose.isValidObjectId(requestedId)
+          ? await Conversation.findById(requestedId) : null;
+        const userText = messages[messages.length - 1].content;
+        const record = conversation || new Conversation({
+          title: userText.slice(0, 72) || "New conversation",
+          mode
+        });
+        record.mode = mode;
+        record.messages.push({ role: "user", content: userText });
+        record.messages.push({ role: "assistant", content: result.reply, provider: result.provider });
+        record.updatedAt = new Date();
+        await record.save();
+        result.conversationId = String(record._id);
+        result.historySaved = true;
+      } catch (saveError) {
+        console.error("Conversation history could not be saved:", saveError.message);
+        result.historySaved = false;
+      }
+    } else {
+      result.historySaved = false;
+    }
     res.json(result);
   } catch (error) {
     const message = error.name === "AbortError"
@@ -196,4 +281,6 @@ app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ error: "Internal server error." });
 });
-app.listen(PORT, () => console.log("HELUSIC AI API running on port " + PORT));
+connectDatabase().finally(() => {
+  app.listen(PORT, () => console.log("HELUSIC AI API running on port " + PORT));
+});
