@@ -19,8 +19,8 @@ const privacySections = [
     "Generated answers can be inaccurate. Verify important information independently."
   ]],
   ["Conversation retention and deletion", [
-    "Signed-in conversations are automatically deleted from the conversation database 30 days after their last activity. Sending a new message in a conversation refreshes its 30-day retention period. Pinning a conversation does not extend its retention period.",
-    "Automatic deletion is performed by the database's expiry process and may not occur at the exact second the 30-day period ends.",
+    "Each signed-in chat message is automatically deleted 30 days after that individual message was sent. New messages in the same conversation do not extend the retention period of older messages. The conversation remains available while it contains messages that have not expired; it may disappear once all its messages have expired.",
+    "Expired messages are removed by scheduled cleanup and when conversation history is accessed. Scheduled cleanup may not run at the exact moment the 30-day period ends.",
     "You can also delete a saved conversation yourself from the chat sidebar. A deleted conversation is removed from the active conversation database and cannot be restored through the app.",
     "Guest conversation content is not stored in the conversation-history database. Browser-local data, such as cached chat display or session information, may remain on your device until cleared."
   ]],
@@ -47,7 +47,7 @@ const termsSections = [
   ]],
   ["Accounts and conversation history", [
     "You are responsible for activity under your account. We may restrict access when needed to protect the service or address misuse.",
-    "Signed-in conversations are automatically deleted 30 days after their last activity, including pinned conversations. You can delete conversations earlier from the sidebar.",
+    "Each signed-in chat message is automatically deleted 30 days after it was sent, including messages in pinned conversations. New messages do not extend older messages' retention periods. A conversation may disappear when all of its messages have expired. You can delete conversations earlier from the sidebar.",
     "Do not rely on HELUSIC AI as the sole place to keep important records, code, or other materials. Save your own copies."
   ]],
   ["Third-party services and availability", [
