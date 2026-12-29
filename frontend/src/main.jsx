@@ -7,6 +7,7 @@ import {
   MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight
 } from "lucide-react";
 import "./style.css";
+import { isLikelyRomanUrdu, synthesizeRomanUrdu } from "./voice/urduTts.js";
 
 const modes = [
   { name: "Assistant", icon: Sparkles, desc: "Your everyday intelligence" },
@@ -87,15 +88,39 @@ function App() {
     } finally { setBusy(false); }
   }
 
-  function speakReply(text) {
-    if (!("speechSynthesis" in window) || !text) return;
-    window.speechSynthesis.cancel();
+  async function speakReply(text) {
+    if (!text) return;
+    window.speechSynthesis?.cancel();
+    if (isLikelyRomanUrdu(text)) {
+      try {
+        setToast("Loading Pakistani Urdu voice…");
+        const audioUrl = await synthesizeRomanUrdu(text);
+        const audio = new Audio(audioUrl);
+        audio.onended = () => URL.revokeObjectURL(audioUrl);
+        audio.onerror = () => URL.revokeObjectURL(audioUrl);
+        try {
+          await audio.play();
+          setToast("");
+        } catch {
+          setToast("Urdu voice is ready. Press Listen to play the reply.");
+          window.helusicPendingAudio = audioUrl;
+        }
+        return;
+      } catch (error) {
+        console.warn("Tiny Urdu TTS unavailable; using browser speech synthesis:", error);
+        setToast("Pakistani Urdu voice could not load. Using the browser voice instead.");
+      }
+    }
+    if (!("speechSynthesis" in window)) return;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1;
     utterance.pitch = 1;
+    const hasUrduScript = /[\\u0600-\\u06FF]/.test(text);
+    const hasHindiScript = /[\\u0900-\\u097F]/.test(text);
+    const language = hasHindiScript ? /^hi/i : hasUrduScript ? /^ur/i : /^en/i;
     const voices = window.speechSynthesis.getVoices();
-    const preferred = voices.find(voice => /^en/i.test(voice.lang) && /natural|google|microsoft/i.test(voice.name))
-      || voices.find(voice => /^en/i.test(voice.lang));
+    const preferred = voices.find(voice => language.test(voice.lang) && /natural|google|microsoft/i.test(voice.name))
+      || voices.find(voice => language.test(voice.lang));
     if (preferred) utterance.voice = preferred;
     window.speechSynthesis.speak(utterance);
   }
@@ -113,7 +138,7 @@ function App() {
     }
     const recognition = new SpeechRecognition();
     recognitionRef.current = recognition;
-    recognition.lang = "en-US";
+    recognition.lang = "ur-PK";
     recognition.interimResults = true;
     recognition.continuous = false;
     let finalTranscript = "";
@@ -196,7 +221,7 @@ function App() {
             <div className="quick-modes"><span>TRY A MODE</span>{modes.slice(2).map(({name,icon:Icon})=><button key={name} onClick={()=>selectMode(name)}><Icon size={13}/>{name}</button>)}</div>
           </div> : <div className="conversation">
             <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); window.speechSynthesis?.cancel(); }}><SquarePen size={15}/> New chat</button></div>
-            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => speakReply(m.text)}><AudioLines size={13}/> Listen</button>}{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
+            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => { if (window.helusicPendingAudio && isLikelyRomanUrdu(m.text)) { const audio = new Audio(window.helusicPendingAudio); audio.play().catch(() => setToast("Tap Listen again to play the Urdu voice.")); } else speakReply(m.text); }}><AudioLines size={13}/> Listen</button>}{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
             {busy && <div className="message assistant"><div className="message-mark"><Orb small/></div><div><small>HELUSIC AI</small><p className="typing"><i/><i/><i/></p></div></div>}
           </div>}
           <div className="composer-wrap">
