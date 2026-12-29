@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "HELUSIC AI",
+    "slug": "helusic-ai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "helusicai",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hasnainmurtaza.helusicai"
+    },
+    "android": {
+      "package": "com.hasnainmurtaza.helusicai",
+      "adaptiveIcon": {
+        "backgroundColor": "#08111f"
+      }
+    },
+    "extra": {
+      "apiUrl": ""
+    }
+  }
+}
