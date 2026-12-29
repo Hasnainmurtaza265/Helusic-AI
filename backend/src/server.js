@@ -150,11 +150,12 @@ app.post("/api/chat", async (req, res) => {
   const wantsResearch = mode.toLowerCase() === "research" || req.body.research === true;
   let research = { available: false, sources: [] };
   let researchContext = "";
-  const researchPromise = wantsResearch
-    ? searchWeb(messages[messages.length - 1].content).catch(error => ({
-        available: false, reason: error.message || "Web search failed.", sources: []
-      }))
-    : Promise.resolve(research);
+  if (wantsResearch) {
+    research = await searchWeb(messages[messages.length - 1].content).catch(error => ({
+      available: false, reason: error.message || "Web search failed.", sources: []
+    }));
+    researchContext = formatResearchContext(research.sources);
+  }
   try {
     let result;
     const forceLocal = requested.toLowerCase().includes("local") || requested.includes(":");
@@ -173,17 +174,6 @@ app.post("/api/chat", async (req, res) => {
       result = await askOllama(messages, mode, researchContext);
     }
     if (wantsResearch) {
-      research = await researchPromise;
-      researchContext = formatResearchContext(research.sources);
-      if (researchContext) {
-        const grounded = requested.toLowerCase().includes("local") || requested.includes(":")
-          ? await askOllama(messages, mode, researchContext)
-          : process.env.OPENAI_API_KEY
-            ? await askOpenAI(messages, mode, researchContext).catch(() => askOllama(messages, mode, researchContext))
-            : await askOllama(messages, mode, researchContext);
-        result.reply = grounded.reply;
-        result.researchAnswerGrounded = true;
-      }
       result.research = {
         performed: research.available && research.sources.length > 0,
         status: research.available ? (research.sources.length ? "completed" : "no_sources_found") : "unavailable",
