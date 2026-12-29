@@ -1,0 +1,206 @@
+package ai.helusic.mobile.voice
+
+import ai.helusic.mobile.BuildConfig
+import ai.helusic.mobile.R
+import ai.picovoice.porcupine.PorcupineManager
+import ai.picovoice.porcupine.PorcupineManagerCallback
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import androidx.core.app.NotificationCompat
+import ai.helusic.mobile.MainActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class WakeWordService : Service(), TextToSpeech.OnInitListener {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val networkExecutor = Executors.newSingleThreadExecutor()
+    private var porcupineManager: PorcupineManager? = null
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
+    private var handlingCommand = false
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        startForeground(NOTIFICATION_ID, buildNotification("Listening for “Hey Helusic”"))
+        textToSpeech = TextToSpeech(this, this)
+        startWakeWordEngine()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY
+    }
+
+    private fun startWakeWordEngine() {
+        if (porcupineManager != null || handlingCommand) return
+        try {
+            porcupineManager = PorcupineManager.Builder()
+                .setAccessKey(BuildConfig.PICOVOICE_ACCESS_KEY)
+                .setKeywordPath("hey-helusic_android.ppn")
+                .setSensitivity(0.65f)
+                .build(this, PorcupineManagerCallback {
+                    mainHandler.post { onWakeWordDetected() }
+                })
+            porcupineManager?.start()
+            updateNotification("Listening for “Hey Helusic”")
+        } catch (error: Exception) {
+            updateNotification("Wake-word setup error: ${error.message ?: "check model and key"}")
+            stopSelf()
+        }
+    }
+
+    private fun onWakeWordDetected() {
+        if (handlingCommand) return
+        handlingCommand = true
+        try { porcupineManager?.stop() } catch (_: Exception) {}
+        updateNotification("Hey! Listening to your command…")
+        beginSpeechRecognition()
+    }
+
+    private fun beginSpeechRecognition() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speakAndResume("Speech recognition is not available on this phone.")
+            return
+        }
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: android.os.Bundle?) { updateNotification("Speak now…") }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { updateNotification("Processing your request…") }
+                override fun onError(error: Int) { speakAndResume("I couldn't hear that. Please try again.") }
+                override fun onResults(results: android.os.Bundle?) {
+                    val command = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (command.isNullOrBlank()) speakAndResume("I didn't catch your command.")
+                    else askHelusic(command)
+                }
+                override fun onPartialResults(partialResults: android.os.Bundle?) {}
+                override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+            })
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try { speechRecognizer?.startListening(intent) }
+        catch (_: Exception) { speakAndResume("Speech recognition could not start.") }
+    }
+
+    private fun askHelusic(command: String) {
+        updateNotification("HELUSIC is thinking…")
+        networkExecutor.execute {
+            val answer = try {
+                val url = URL(BuildConfig.HELUSIC_API_BASE_URL.trimEnd('/') + "/api/chat")
+                val connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 60000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val body = JSONObject()
+                    .put("mode", "Voice studio")
+                    .put("model", "auto")
+                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", command)))
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+                val response = stream.bufferedReader().use { it.readText() }
+                val json = JSONObject(response)
+                if (connection.responseCode !in 200..299) throw IllegalStateException(json.optString("error", "AI request failed"))
+                json.optString("reply", "I don't have a response yet.")
+            } catch (error: Exception) {
+                "I couldn't reach the HELUSIC AI server. Check your internet or local network connection."
+            }
+            mainHandler.post { speakAndResume(answer) }
+        }
+    }
+
+    private fun speakAndResume(text: String) {
+        updateNotification(text.take(100))
+        if (ttsReady && textToSpeech != null) {
+            textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "helusic-response")
+        } else {
+            resumeWakeWordAfterDelay()
+        }
+    }
+
+    override fun onInit(status: Int) {
+        ttsReady = status == TextToSpeech.SUCCESS
+        textToSpeech?.language = Locale.getDefault()
+    }
+
+    private fun resumeWakeWordAfterDelay() {
+        mainHandler.postDelayed({
+            try { speechRecognizer?.destroy() } catch (_: Exception) {}
+            speechRecognizer = null
+            handlingCommand = false
+            try {
+                porcupineManager?.delete()
+                porcupineManager = null
+            } catch (_: Exception) {}
+            startWakeWordEngine()
+        }, 1200)
+    }
+
+    private fun updateNotification(message: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("HELUSIC AI • Voice assistant")
+            .setContentText(message)
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "HELUSIC background voice", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        try { speechRecognizer?.destroy() } catch (_: Exception) {}
+        try { porcupineManager?.stop(); porcupineManager?.delete() } catch (_: Exception) {}
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        networkExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        private const val CHANNEL_ID = "helusic_voice_service"
+        private const val NOTIFICATION_ID = 7001
+    }
+}
