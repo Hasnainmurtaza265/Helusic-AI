@@ -327,42 +327,41 @@ app.post("/api/chat", async (req, res) => {
         sources: research.sources.map(({ title, url }) => ({ title, url }))
       };
     }
-    // Only authenticated conversations are written to the Conversation collection.
-    // Guest prompts and replies are intentionally never persisted as chat history.
+    // Persist chat messages only for signed-in users. Guest chat content is never stored.
     if (auth && databaseState === "connected") {
       try {
         const requestedId = req.body.conversationId;
-        const conversation = auth && requestedId && mongoose.isValidObjectId(requestedId)
+        const conversation = requestedId && mongoose.isValidObjectId(requestedId)
           ? await Conversation.findOne({ _id: requestedId, userId: auth.sub }) : null;
         const userText = messages[messages.length - 1].content;
-        {
-          const record = conversation || new Conversation({ userId: auth.sub, title: userText.slice(0, 72) || "New conversation", mode });
-          record.mode = mode;
-          record.messages.push({ role: "user", content: userText });
-          record.messages.push({ role: "assistant", content: result.reply, provider: result.provider });
-          record.updatedAt = new Date();
-          await record.save();
-          result.conversationId = String(record._id);
-          result.historySaved = true;
-        }
+        const record = conversation || new Conversation({
+          userId: auth.sub,
+          title: userText.slice(0, 72) || "New conversation",
+          mode
+        });
+        record.mode = mode;
+        record.messages.push({ role: "user", content: userText });
+        record.messages.push({ role: "assistant", content: result.reply, provider: result.provider });
+        record.updatedAt = new Date();
+        await record.save();
+        result.conversationId = String(record._id);
+        result.historySaved = true;
       } catch (saveError) {
         console.error("Conversation history could not be saved:", saveError.message);
         result.historySaved = false;
       }
     } else {
       if (!auth) {
-        const usage = databaseState === "connected" ? await GuestUsage.findOneAndUpdate({ guestId }, { $inc: { count: 1 }, $setOnInsert: { guestId } }, { upsert: true, new: true, setDefaultsOnInsert: true }).catch(() => ({ count: (guestCounts.get(guestId) || 0) + 1 })) : { count: (guestCounts.get(guestId) || 0) + 1 };
-          guestCounts.set(guestId, usage.count);
-          result.guestRemaining = Math.max(0, 1 - usage.count);
-          result.historySaved = false;
+        // Store only the guest allowance counter, never the guest's prompt or AI reply.
+        let used = (guestCounts.get(guestId) || 0) + 1;
+        if (databaseState === "connected") {
+          const usage = await GuestUsage.findOneAndUpdate(
+            { guestId },
+            { $inc: { count: 1 }, $setOnInsert: { guestId } },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+          ).catch(() => ({ count: used }));
+          used = usage.count;
         }
-      } catch (saveError) {
-        console.error("Conversation history could not be saved:", saveError.message);
-        result.historySaved = false;
-      }
-    } else {
-      if (!auth) {
-        const used = (guestCounts.get(guestId) || 0) + 1;
         guestCounts.set(guestId, used);
         result.guestRemaining = Math.max(0, 1 - used);
       }
