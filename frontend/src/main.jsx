@@ -281,7 +281,6 @@ function App() {
         </div>
       </>}
       <div className="side-bottom">
-        <div className="system-card"><div className="system-top"><span className="live-dot"/> SYSTEM STATUS <span className="status-live">LIVE</span></div><strong>All systems ready</strong><small>Interface running smoothly</small><div className="system-line"><i/></div></div>
         <button className="nav-item settings-item" onClick={() => setToast("Settings workspace coming soon")}><Settings2 size={17}/> Settings</button>
         <button className="profile" onClick={() => authUser ? signOut() : setAuthOpen(true)}><div className="avatar">{authUser ? authUser.name.slice(0,1).toUpperCase() : "G"}</div><div><strong>{authUser ? authUser.name : "Guest"}</strong><small>{authUser ? "Signed in · Sign out" : "One free message"}</small></div><ChevronDown size={15}/></button>
       </div>
