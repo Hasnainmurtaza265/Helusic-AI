@@ -7,6 +7,7 @@ import {
   MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight, LogIn, Pin, Trash2
 } from "lucide-react";
 import "./style.css";
+import WebsiteStudio from "./WebsiteStudio.jsx";
 import { isLikelyRomanUrdu, synthesizeRomanUrdu } from "./voice/urduTts.js";
 import { synthesizePakistaniUrdu } from "./voice/piperUrdu.js";
 
@@ -19,6 +20,7 @@ const modes = [
   { name: "Create", icon: Image, desc: "Imagine something new" },
   { name: "Code", icon: Code2, desc: "Build, debug and learn" },
   { name: "Research", icon: Globe2, desc: "Go deeper into any topic" },
+  { name: "Website Studio", icon: Code2, desc: "Research, design and build complete websites" },
   { name: "Files", icon: FileText, desc: "Understand your documents" }
 ];
 
@@ -304,7 +306,8 @@ function App() {
       </header>
 
       <div className="workspace-layout">
-        <section className="content">
+        <section className={"content " + (activeMode === "Website Studio" ? "website-studio-active" : "")}>
+          <WebsiteStudio active={activeMode === "Website Studio"} authToken={authToken} onRequireAuth={() => { setAuthMode("login"); setAuthError("Sign in to use Website Studio."); setAuthOpen(true); }} onToast={setToast} />
           {messages.length === 0 ? <div className="conversation empty-chat">
             <div className="empty-chat-hero"><div className="empty-chat-orb"><Orb/></div><span className="eyebrow"><span/> YOUR AI IS READY</span><h1>HELUSIC AI</h1><p>Ask anything. Explore ideas, get help with code, or start a conversation.</p><div className="empty-prompts"><button onClick={() => sendMessage("What can you help me with?")}>What can you help me with?</button><button onClick={() => sendMessage("Help me build a project")}>Help me build a project</button><button onClick={() => sendMessage("Explain something new to me")}>Teach me something new</button></div></div>
           </div> : <div className="conversation">
@@ -333,6 +336,7 @@ function App() {
           <div className="panel-section"><div className="panel-label">QUICK ACCESS</div>
             <button className="quick-link" onClick={()=>selectMode("Voice studio")}><span className="quick-link-icon violet"><AudioLines size={15}/></span><span><b>Voice studio</b><small>Talk to your assistant</small></span><ArrowUpRight size={14}/></button>
             <button className="quick-link" onClick={()=>selectMode("Research")}><span className="quick-link-icon blue"><Globe2 size={15}/></span><span><b>Deep research</b><small>Explore any subject</small></span><ArrowUpRight size={14}/></button>
+            <button className="quick-link" onClick={()=>selectMode("Website Studio")}><span className="quick-link-icon pink"><Code2 size={15}/></span><span><b>Website Studio</b><small>Research and build websites</small></span><ArrowUpRight size={14}/></button>
             <button className="quick-link" onClick={()=>selectMode("Create")}><span className="quick-link-icon pink"><WandSparkles size={15}/></span><span><b>Creative studio</b><small>Turn ideas into visuals</small></span><ArrowUpRight size={14}/></button>
           </div>
           <div className="panel-tip"><Zap size={15}/><div><b>A little more possible.</b><small>Your AI workspace is ready for its next idea.</small></div></div>
