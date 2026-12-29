@@ -6,6 +6,7 @@ A lightweight personal AI assistant with a React + Vite frontend and an Express 
 - Node.js 18 or newer
 - npm
 - For cloud AI: a GroqCloud API key
+- For persistent chat history: a MongoDB Atlas connection string
 - For local/offline AI: [Ollama](https://ollama.com/) and a downloaded model
 - For web research: a [Tavily API key](https://tavily.com/)
 
@@ -15,6 +16,12 @@ cd backend
 npm install
 cp .env.example .env
 ```
+
+### MongoDB Atlas conversation history
+
+Create a MongoDB Atlas cluster and database user, allow your backend host to connect through Atlas Network Access, and copy the application connection string. Add it to the backend environment as `MONGO_URI` (for example, a URI ending in `/helusic_ai`). Keep the URI private and never put it in a `VITE_*` frontend variable.
+
+When MongoDB connects, HELUSIC AI stores each user/assistant exchange in a conversation document. The backend exposes `GET /api/conversations` and `GET /api/conversations/:id`; the frontend restores the most recently updated conversation on startup. The health endpoint reports the database connection state. If `MONGO_URI` is missing or MongoDB is unavailable, chat can still run, but server-side history will not be saved.
 
 ### Groq Cloud AI
 Create a key at [GroqCloud API Keys](https://console.groq.com/keys) and set `GROQ_API_KEY` in `backend/.env`.
@@ -41,6 +48,10 @@ HELUSIC AI's Research mode can search the web before generating an answer. It pa
 4. Select **Research** mode in the frontend.
 
 If the key is missing or search fails, the API reports research as unavailable rather than pretending that browsing occurred. Research runs in Research mode or when `research: true` is sent to `POST /api/chat`.
+
+## Voice Studio
+
+In a supported browser such as current Chrome or Edge, open **Voice studio** and press the microphone button to dictate a prompt. Allow microphone permission when asked. HELUSIC AI sends the recognized text through the normal chat endpoint and reads its reply aloud using the browser's speech synthesis. Each assistant response also has a **Listen** control. Voice input depends on browser speech-recognition support and may require an internet connection; spoken output uses voices installed in the browser/operating system.
 
 ## 3. Run the backend
 ```bash
