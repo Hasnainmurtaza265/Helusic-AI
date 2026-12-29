@@ -1,13 +1,30 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Activity, AudioLines, Bot, ChevronDown, Command, Compass, Cpu, Globe2, Image, Menu, Mic, Paperclip, Plus, Send, Settings2, Sparkles, SquarePen, X } from "lucide-react";
+import {
+  Activity, AudioLines, Bot, ChevronDown, CircleHelp, Code2, Compass, Cpu,
+  FileText, Globe2, Image, Menu, Mic, Paperclip, Plus, Search, Send,
+  Settings2, Sparkles, SquarePen, X, Zap, Command, Clock3, PanelRight,
+  MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight
+} from "lucide-react";
 import "./style.css";
 
+const modes = [
+  { name: "Assistant", icon: Sparkles, desc: "Your everyday intelligence" },
+  { name: "Explore", icon: Compass, desc: "Discover ideas and answers" },
+  { name: "Voice studio", icon: AudioLines, desc: "Talk naturally with AI" },
+  { name: "Create", icon: Image, desc: "Imagine something new" },
+  { name: "Code", icon: Code2, desc: "Build, debug and learn" },
+  { name: "Research", icon: Globe2, desc: "Go deeper into any topic" },
+  { name: "Files", icon: FileText, desc: "Understand your documents" }
+];
+
 function Orb({ small = false }) {
-  return <div className={small ? "orb orb-small" : "orb"} aria-label="HELUSIC AI animated logo">
+  return <div className={small ? "orb orb-small" : "orb"} aria-label="HELUSIC AI">
+    <div className="orb-aura" />
     <div className="orb-core"><span>H</span></div>
-    <i className="orbit orbit-one"/><i className="orbit orbit-two"/><i className="orbit orbit-three"/>
-    <b className="orb-dot dot-one"/><b className="orb-dot dot-two"/><b className="orb-dot dot-three"/>
+    <i className="orbit orbit-one" /><i className="orbit orbit-two" /><i className="orbit orbit-three" />
+    <b className="orb-dot dot-one" /><b className="orb-dot dot-two" /><b className="orb-dot dot-three" />
+    <i className="orb-spark spark-one" /><i className="orb-spark spark-two" />
   </div>;
 }
 
@@ -16,6 +33,13 @@ function App() {
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeMode, setActiveMode] = useState("Assistant");
+  const [modelOpen, setModelOpen] = useState(false);
+  const [model, setModel] = useState("HELUSIC Core");
+  const [rightOpen, setRightOpen] = useState(true);
+  const [toast, setToast] = useState("");
+
+  const activeInfo = useMemo(() => modes.find(m => m.name === activeMode) || modes[0], [activeMode]);
 
   async function sendMessage(value = prompt) {
     const text = value.trim();
@@ -28,7 +52,7 @@ function App() {
       const response = await fetch(base + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text })
+        body: JSON.stringify({ message: text, mode: activeMode, model })
       });
       const data = await response.json();
       setMessages(items => [...items, { role: "assistant", text: data.reply || "The assistant service is not configured yet. Connect an AI model in the backend to enable responses." }]);
@@ -37,51 +61,91 @@ function App() {
     } finally { setBusy(false); }
   }
 
+  function selectMode(name) {
+    setActiveMode(name);
+    setMobileOpen(false);
+    if (name !== "Assistant") setToast(name + " workspace selected");
+    else setToast("");
+  }
+
   return <div className="app-shell">
     <aside className={mobileOpen ? "sidebar sidebar-open" : "sidebar"}>
-      <div className="brand"><Orb small/><div><strong>HELUSIC<span> AI</span></strong><small>INTELLIGENCE, REIMAGINED</small></div><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={18}/></button></div>
-      <button className="new-chat" onClick={() => {setMessages([]);setMobileOpen(false)}}><Plus size={17}/> New conversation <span>⌘ K</span></button>
+      <div className="brand"><Orb small /><div><strong>HELUSIC<span> AI</span></strong><small>INTELLIGENCE, REIMAGINED</small></div><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button></div>
+      <button className="new-chat" onClick={() => { setMessages([]); setActiveMode("Assistant"); setMobileOpen(false); }}><Plus size={17}/> New conversation <span>⌘ K</span></button>
       <div className="nav-label">WORKSPACE</div>
-      <nav>
-        <button className="nav-item active"><Sparkles size={17}/> Assistant <span className="nav-pip"/></button>
-        <button className="nav-item"><Compass size={17}/> Explore</button>
-        <button className="nav-item"><AudioLines size={17}/> Voice studio <span className="soon">SOON</span></button>
-        <button className="nav-item"><Image size={17}/> Create</button>
-      </nav>
+      <nav>{modes.map(({name, icon: Icon}) => <button key={name} className={"nav-item " + (activeMode === name ? "active" : "")} onClick={() => selectMode(name)}><Icon size={17}/>{name}{name === "Assistant" && <span className="nav-pip"/>}{name === "Voice studio" && <span className="soon">BETA</span>}</button>)}</nav>
+      <div className="nav-label recent-label">RECENT CONVERSATIONS</div>
+      <div className="recent-list">
+        {messages.length ? <button className="recent-chat" onClick={() => setMobileOpen(false)}><MessageSquare size={14}/><span>{messages.find(m=>m.role==="user")?.text || "New conversation"}</span></button> : <>
+          <button className="recent-chat muted"><Clock3 size={14}/><span>Your recent chats appear here</span></button>
+          <button className="recent-chat muted"><MessageSquare size={14}/><span>Start a new conversation</span></button>
+        </>}
+      </div>
       <div className="side-bottom">
-        <div className="system-card"><div className="system-top"><span className="live-dot"/> SYSTEM STATUS</div><strong>All systems ready</strong><small>Local interface is running</small><div className="system-line"><i/></div></div>
-        <button className="nav-item"><Settings2 size={17}/> Settings</button>
+        <div className="system-card"><div className="system-top"><span className="live-dot"/> SYSTEM STATUS <span className="status-live">LIVE</span></div><strong>All systems ready</strong><small>Interface running smoothly</small><div className="system-line"><i/></div></div>
+        <button className="nav-item settings-item" onClick={() => setToast("Settings workspace coming soon")}><Settings2 size={17}/> Settings</button>
         <div className="profile"><div className="avatar">H</div><div><strong>Hasnain</strong><small>Personal workspace</small></div><ChevronDown size={15}/></div>
       </div>
     </aside>
 
-    {mobileOpen && <button className="scrim" onClick={() => setMobileOpen(false)} aria-label="Close menu"/>}
+    {mobileOpen && <button className="scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area">
-      <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={() => setMobileOpen(true)}><Menu size={19}/></button><span className="breadcrumb">Workspace</span><span className="slash">/</span><strong>Assistant</strong></div><div className="top-right"><div className="model-pill"><span className="live-dot"/> HELUSIC Core <ChevronDown size={14}/></div><button className="icon-btn"><Activity size={18}/></button><div className="top-avatar">H</div></div></header>
-      <section className="content">
-        {messages.length === 0 ? <div className="welcome">
-          <div className="orb-stage"><div className="orb-glow"/><Orb/></div>
-          <div className="eyebrow"><span/> YOUR PERSONAL INTELLIGENCE</div>
-          <h1>Ideas become<br/><em>something more.</em></h1>
-          <p className="welcome-copy">A space to think, create, explore, and get things done.<br className="desktop-break"/> What shall we work on today?</p>
-          <div className="suggestions">
-            <button onClick={() => sendMessage("Help me brainstorm a new project")}><span className="suggest-icon violet"><Sparkles size={17}/></span><span><b>Brainstorm ideas</b><small>Turn a thought into a plan</small></span><span className="suggest-arrow">↗</span></button>
-            <button onClick={() => sendMessage("Explain a complex topic in simple terms")}><span className="suggest-icon blue"><Globe2 size={17}/></span><span><b>Learn something</b><small>Make the complex feel simple</small></span><span className="suggest-arrow">↗</span></button>
-            <button onClick={() => sendMessage("Help me write clean code")}><span className="suggest-icon cyan"><Command size={17}/></span><span><b>Build with code</b><small>Bring your next idea to life</small></span><span className="suggest-arrow">↗</span></button>
-          </div>
-        </div> : <div className="conversation">
-          <div className="conversation-heading"><span>CONVERSATION</span><button onClick={() => setMessages([])}><SquarePen size={15}/> New chat</button></div>
-          {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p></div></div>)}
-          {busy && <div className="message assistant"><div className="message-mark"><Orb small/></div><div><small>HELUSIC AI</small><p className="typing"><i/><i/><i/></p></div></div>}
-        </div>}
-        <div className="composer-wrap">
-          <form className="composer" onSubmit={e=>{e.preventDefault();sendMessage()}}>
-            <textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}}} placeholder="Message HELUSIC AI..." rows="1"/>
-            <div className="composer-tools"><div><button type="button" className="tool-btn"><Paperclip size={16}/><span>Attach</span></button><button type="button" className="tool-btn"><Cpu size={16}/><span>Tools</span></button></div><div><button type="button" className="mic-btn" title="Voice input"><Mic size={17}/></button><button className="send-btn" disabled={!prompt.trim()||busy}><Send size={16}/></button></div></div>
-          </form>
-          <div className="composer-note"><span><Sparkles size={12}/> HELUSIC AI can make mistakes. Verify important information.</span><span>POWERED BY <b>HELUSIC</b></span></div>
+      <header className="topbar">
+        <div className="top-left"><button className="icon-btn menu-btn" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu size={19}/></button><span className="breadcrumb">Workspace</span><span className="slash">/</span><strong>{activeMode}</strong></div>
+        <div className="top-right">
+          <div className="model-wrap"><button className="model-pill" onClick={() => setModelOpen(v=>!v)}><span className="live-dot"/>{model}<ChevronDown size={14}/></button>{modelOpen && <div className="model-menu">{["HELUSIC Core","Local model","Auto select"].map(x=><button key={x} onClick={()=>{setModel(x);setModelOpen(false)}}>{x}{model===x && <span>✓</span>}</button>)}</div>}</div>
+          <div className="online-pill"><span className="live-dot"/> Online</div>
+          <button className="icon-btn rail-toggle" onClick={() => setRightOpen(v=>!v)} title="Toggle system panel"><PanelRight size={18}/></button>
+          <div className="top-avatar">H</div>
         </div>
-      </section>
+      </header>
+
+      <div className="workspace-layout">
+        <section className="content">
+          {messages.length === 0 ? <div className="welcome">
+            <div className="orb-stage"><div className="orb-glow"/><div className="orb-ring ring-a"/><div className="orb-ring ring-b"/><Orb/></div>
+            <div className="eyebrow"><span/> YOUR PERSONAL INTELLIGENCE</div>
+            <h1>Ideas become<br/><em>something more.</em></h1>
+            <p className="welcome-copy">A space to think, create, explore, and get things done.<br className="desktop-break"/> What shall we work on today?</p>
+            <div className="suggestions">
+              <button onClick={() => sendMessage("Help me brainstorm a new project")}><span className="suggest-icon violet"><Sparkles size={17}/></span><span><b>Brainstorm ideas</b><small>Turn a thought into a plan</small></span><ArrowUpRight className="suggest-arrow" size={15}/></button>
+              <button onClick={() => sendMessage("Explain a complex topic in simple terms")}><span className="suggest-icon blue"><Globe2 size={17}/></span><span><b>Learn something</b><small>Make the complex feel simple</small></span><ArrowUpRight className="suggest-arrow" size={15}/></button>
+              <button onClick={() => sendMessage("Help me write clean code")}><span className="suggest-icon cyan"><Code2 size={17}/></span><span><b>Build with code</b><small>Bring your next idea to life</small></span><ArrowUpRight className="suggest-arrow" size={15}/></button>
+            </div>
+            <div className="quick-modes"><span>TRY A MODE</span>{modes.slice(2).map(({name,icon:Icon})=><button key={name} onClick={()=>selectMode(name)}><Icon size={13}/>{name}</button>)}</div>
+          </div> : <div className="conversation">
+            <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => setMessages([])}><SquarePen size={15}/> New chat</button></div>
+            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p></div></div>)}
+            {busy && <div className="message assistant"><div className="message-mark"><Orb small/></div><div><small>HELUSIC AI</small><p className="typing"><i/><i/><i/></p></div></div>}
+          </div>}
+          <div className="composer-wrap">
+            <form className="composer" onSubmit={e=>{e.preventDefault();sendMessage()}}>
+              <textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}}} placeholder={"Message HELUSIC AI in " + activeMode + "..."} rows="1"/>
+              <div className="composer-tools"><div><button type="button" className="tool-btn" onClick={()=>setToast("File uploads will be enabled with the file service")}><Paperclip size={16}/><span>Attach</span></button><button type="button" className="tool-btn" onClick={()=>setToast("Tools workspace selected")}><Cpu size={16}/><span>Tools</span></button></div><div><button type="button" className="mic-btn" title="Voice input" onClick={()=>setToast("Voice input integration is not connected yet")}><Mic size={17}/></button><button className="send-btn" disabled={!prompt.trim()||busy} aria-label="Send message"><Send size={16}/></button></div></div>
+            </form>
+            <div className="composer-note"><span><Sparkles size={12}/> HELUSIC AI can make mistakes. Verify important information.</span><span>POWERED BY <b>HELUSIC</b></span></div>
+          </div>
+        </section>
+
+        {rightOpen && <aside className="insights-panel">
+          <div className="panel-heading"><span>YOUR WORKSPACE</span><button className="icon-btn" onClick={()=>setRightOpen(false)} aria-label="Close panel"><X size={15}/></button></div>
+          <div className="panel-orb"><Orb small/><div><strong>HELUSIC AI</strong><small>Personal intelligence</small></div></div>
+          <div className="panel-section"><div className="panel-label">SYSTEM OVERVIEW</div>
+            <div className="metric-row"><span><Activity size={14}/> System status</span><b className="metric-good">Operational</b></div>
+            <div className="metric-row"><span><Wifi size={14}/> Connection</span><b className="metric-good">Online</b></div>
+            <div className="metric-row"><span><Cpu size={14}/> Active model</span><b>{model}</b></div>
+            <div className="metric-row"><span><ShieldCheck size={14}/> Privacy</span><b>Protected UI</b></div>
+          </div>
+          <div className="panel-section"><div className="panel-label">QUICK ACCESS</div>
+            <button className="quick-link" onClick={()=>selectMode("Voice studio")}><span className="quick-link-icon violet"><AudioLines size={15}/></span><span><b>Voice studio</b><small>Talk to your assistant</small></span><ArrowUpRight size={14}/></button>
+            <button className="quick-link" onClick={()=>selectMode("Research")}><span className="quick-link-icon blue"><Globe2 size={15}/></span><span><b>Deep research</b><small>Explore any subject</small></span><ArrowUpRight size={14}/></button>
+            <button className="quick-link" onClick={()=>selectMode("Create")}><span className="quick-link-icon pink"><WandSparkles size={15}/></span><span><b>Creative studio</b><small>Turn ideas into visuals</small></span><ArrowUpRight size={14}/></button>
+          </div>
+          <div className="panel-tip"><Zap size={15}/><div><b>A little more possible.</b><small>Your AI workspace is ready for its next idea.</small></div></div>
+          <div className="panel-footer"><CircleHelp size={13}/> HELUSIC AI · EARLY ACCESS</div>
+        </aside>}
+      </div>
+      {toast && <div className="toast-message" role="status">{toast}<button onClick={()=>setToast("")}><X size={13}/></button></div>}
     </main>
   </div>;
 }
