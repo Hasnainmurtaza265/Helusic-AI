@@ -43,6 +43,21 @@ function App() {
   const recognitionRef = React.useRef(null);
 
   React.useEffect(() => { localStorage.setItem("helusic_messages", JSON.stringify(messages.slice(-80))); }, [messages]);
+  React.useEffect(() => {
+    if (messages.length) return;
+    const base = import.meta.env.VITE_API_URL || "http://localhost:4000";
+    fetch(base + "/api/conversations")
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        const latest = data?.conversations?.[0];
+        if (!latest) return;
+        setConversationId(latest._id);
+        sessionStorage.setItem("helusic_conversation_id", latest._id);
+        setMessages((latest.messages || []).map(message => ({ role: message.role, text: message.content })));
+        if (latest.mode) setActiveMode(latest.mode);
+      })
+      .catch(() => {});
+  }, []);
   const activeInfo = useMemo(() => modes.find(m => m.name === activeMode) || modes[0], [activeMode]);
 
   async function sendMessage(value = prompt) {
