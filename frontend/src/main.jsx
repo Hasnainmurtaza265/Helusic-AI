@@ -38,6 +38,9 @@ function App() {
   const [model, setModel] = useState("HELUSIC Core");
   const [rightOpen, setRightOpen] = useState(true);
   const [toast, setToast] = useState("");
+  const [conversationId, setConversationId] = useState(() => sessionStorage.getItem("helusic_conversation_id") || "");
+  const [voiceListening, setVoiceListening] = useState(false);
+  const recognitionRef = React.useRef(null);
 
   React.useEffect(() => { localStorage.setItem("helusic_messages", JSON.stringify(messages.slice(-80))); }, [messages]);
   const activeInfo = useMemo(() => modes.find(m => m.name === activeMode) || modes[0], [activeMode]);
@@ -54,14 +57,74 @@ function App() {
       const response = await fetch(base + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next.slice(-20).map(m => ({ role: m.role, content: m.content || m.text })), mode: activeMode, model })
+        body: JSON.stringify({ messages: next.slice(-20).map(m => ({ role: m.role, content: m.content || m.text })), mode: activeMode, model, conversationId })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "The AI request failed.");
+      if (data.conversationId) {
+        setConversationId(data.conversationId);
+        sessionStorage.setItem("helusic_conversation_id", data.conversationId);
+      }
       setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider, sources: data.research?.sources || [], researchStatus: data.research?.status || null }]);
+      if (activeMode === "Voice studio") speakReply(data.reply);
     } catch (error) {
       setMessages(items => [...items, { role: "assistant", text: "⚠ " + (error.message || "Cannot reach the HELUSIC AI server. Start the backend and check your AI configuration.") }]);
     } finally { setBusy(false); }
+  }
+
+  function speakReply(text) {
+    if (!("speechSynthesis" in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    const voices = window.speechSynthesis.getVoices();
+    const preferred = voices.find(voice => /^en/i.test(voice.lang) && /natural|google|microsoft/i.test(voice.name))
+      || voices.find(voice => /^en/i.test(voice.lang));
+    if (preferred) utterance.voice = preferred;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function toggleVoiceInput() {
+    if (voiceListening) {
+      recognitionRef.current?.stop();
+      setVoiceListening(false);
+      return;
+    }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setToast("Voice input is not supported in this browser. Try Chrome or Edge.");
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognitionRef.current = recognition;
+    recognition.lang = "en-US";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    let finalTranscript = "";
+    recognition.onstart = () => { setVoiceListening(true); setToast("Listening… speak now"); };
+    recognition.onresult = event => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const part = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalTranscript += part;
+        else interim += part;
+      }
+      setPrompt((finalTranscript + " " + interim).trim());
+    };
+    recognition.onerror = event => {
+      setVoiceListening(false);
+      setToast(event.error === "not-allowed" ? "Please allow microphone access in your browser." : "Voice recognition error: " + event.error);
+    };
+    recognition.onend = () => {
+      setVoiceListening(false);
+      if (finalTranscript.trim()) {
+        setPrompt("");
+        sendMessage(finalTranscript.trim());
+      }
+    };
+    try { recognition.start(); }
+    catch { setVoiceListening(false); setToast("Microphone could not start. Please try again."); }
   }
 
   function selectMode(name) {
@@ -74,7 +137,7 @@ function App() {
   return <div className="app-shell">
     <aside className={mobileOpen ? "sidebar sidebar-open" : "sidebar"}>
       <div className="brand"><Orb small /><div><strong>HELUSIC<span> AI</span></strong><small>INTELLIGENCE, REIMAGINED</small></div><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18}/></button></div>
-      <button className="new-chat" onClick={() => { setMessages([]); localStorage.removeItem("helusic_messages"); setActiveMode("Assistant"); setMobileOpen(false); }}><Plus size={17}/> New conversation <span>⌘ K</span></button>
+      <button className="new-chat" onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); localStorage.removeItem("helusic_messages"); setActiveMode("Assistant"); setMobileOpen(false); window.speechSynthesis?.cancel(); }}><Plus size={17}/> New conversation <span>⌘ K</span></button>
       <div className="nav-label">WORKSPACE</div>
       <nav>{modes.map(({name, icon: Icon}) => <button key={name} className={"nav-item " + (activeMode === name ? "active" : "")} onClick={() => selectMode(name)}><Icon size={17}/>{name}{name === "Assistant" && <span className="nav-pip"/>}{name === "Voice studio" && <span className="soon">BETA</span>}</button>)}</nav>
       <div className="nav-label recent-label">RECENT CONVERSATIONS</div>
@@ -117,14 +180,14 @@ function App() {
             </div>
             <div className="quick-modes"><span>TRY A MODE</span>{modes.slice(2).map(({name,icon:Icon})=><button key={name} onClick={()=>selectMode(name)}><Icon size={13}/>{name}</button>)}</div>
           </div> : <div className="conversation">
-            <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => setMessages([])}><SquarePen size={15}/> New chat</button></div>
-            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
+            <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); window.speechSynthesis?.cancel(); }}><SquarePen size={15}/> New chat</button></div>
+            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => speakReply(m.text)}><AudioLines size={13}/> Listen</button>}{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
             {busy && <div className="message assistant"><div className="message-mark"><Orb small/></div><div><small>HELUSIC AI</small><p className="typing"><i/><i/><i/></p></div></div>}
           </div>}
           <div className="composer-wrap">
             <form className="composer" onSubmit={e=>{e.preventDefault();sendMessage()}}>
               <textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}}} placeholder={"Message HELUSIC AI in " + activeMode + "..."} rows="1"/>
-              <div className="composer-tools"><div><button type="button" className="tool-btn" onClick={()=>setToast("File uploads will be enabled with the file service")}><Paperclip size={16}/><span>Attach</span></button><button type="button" className="tool-btn" onClick={()=>setToast("Tools workspace selected")}><Cpu size={16}/><span>Tools</span></button></div><div><button type="button" className="mic-btn" title="Voice input" onClick={()=>setToast("Voice input integration is not connected yet")}><Mic size={17}/></button><button className="send-btn" disabled={!prompt.trim()||busy} aria-label="Send message"><Send size={16}/></button></div></div>
+              <div className="composer-tools"><div><button type="button" className="tool-btn" onClick={()=>setToast("File uploads will be enabled with the file service")}><Paperclip size={16}/><span>Attach</span></button><button type="button" className="tool-btn" onClick={()=>setToast("Tools workspace selected")}><Cpu size={16}/><span>Tools</span></button></div><div><button type="button" className={voiceListening ? "mic-btn mic-active" : "mic-btn"} title={voiceListening ? "Stop voice input" : "Start voice input"} onClick={toggleVoiceInput}><Mic size={17}/></button><button className="send-btn" disabled={!prompt.trim()||busy} aria-label="Send message"><Send size={16}/></button></div></div>
             </form>
             <div className="composer-note"><span><Sparkles size={12}/> HELUSIC AI can make mistakes. Verify important information.</span><span>POWERED BY <b>HELUSIC</b></span></div>
           </div>
