@@ -58,7 +58,7 @@ function App() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "The AI request failed.");
-      setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider }]);
+      setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider, sources: data.research?.sources || [], researchStatus: data.research?.status || null }]);
     } catch (error) {
       setMessages(items => [...items, { role: "assistant", text: "⚠ " + (error.message || "Cannot reach the HELUSIC AI server. Start the backend and check your AI configuration.") }]);
     } finally { setBusy(false); }
@@ -118,7 +118,7 @@ function App() {
             <div className="quick-modes"><span>TRY A MODE</span>{modes.slice(2).map(({name,icon:Icon})=><button key={name} onClick={()=>selectMode(name)}><Icon size={13}/>{name}</button>)}</div>
           </div> : <div className="conversation">
             <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => setMessages([])}><SquarePen size={15}/> New chat</button></div>
-            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p></div></div>)}
+            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
             {busy && <div className="message assistant"><div className="message-mark"><Orb small/></div><div><small>HELUSIC AI</small><p className="typing"><i/><i/><i/></p></div></div>}
           </div>}
           <div className="composer-wrap">
