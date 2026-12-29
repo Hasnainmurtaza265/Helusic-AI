@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.content.pm.ServiceInfo
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -39,7 +40,12 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Listening for “Hey Helusic”"))
+        val notification = buildNotification("Listening for “Hey Helusic”")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
         textToSpeech = TextToSpeech(this, this)
         startWakeWordEngine()
     }
@@ -55,7 +61,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                 .setAccessKey(BuildConfig.PICOVOICE_ACCESS_KEY)
                 .setKeywordPath("hey-helusic_android.ppn")
                 .setSensitivity(0.65f)
-                .build(this, PorcupineManagerCallback {
+                .build(this, PorcupineManagerCallback { _ ->
                     mainHandler.post { onWakeWordDetected() }
                 })
             porcupineManager?.start()
