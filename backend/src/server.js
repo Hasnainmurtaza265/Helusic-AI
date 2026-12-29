@@ -400,6 +400,48 @@ app.post("/api/website-builder", requireAuth, async (req, res) => {
   }
 });
 
+
+function isCodeGenerationRequest(messages) {
+  const latest = [...messages].reverse().find(message => message.role === "user")?.content || "";
+  const asksForCode = /\b(generate|write|create|build|make|code|coding|program|script|component|function|class|website|webpage|html|css|javascript|react|python|node|api)\b/i.test(latest);
+  const asksForExplanation = /\b(explain|what is|how does|teach me|difference between|debug this|fix this|review)\b/i.test(latest);
+  return asksForCode && !asksForExplanation;
+}
+
+async function generateCodeArtifact(messages, languageDirective = "") {
+  if (!CLOUD_API_KEY) return null;
+  const latest = [...messages].reverse().find(message => message.role === "user")?.content || "";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Number(process.env.CODE_GENERATION_TIMEOUT_MS || 60000));
+  try {
+    const response = await fetch(OPENAI_BASE_URL + "/chat/completions", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + CLOUD_API_KEY },
+      body: JSON.stringify({ model: DEFAULT_MODEL, temperature: 0.25, max_tokens: 7000, messages: [
+        { role: "system", content: [
+          "You are HELUSIC AI's code generation engine. Generate a complete, useful, runnable code file for the user's latest request.",
+          "Return ONLY valid JSON with exactly these keys: filename, language, code, explanation. No Markdown fences.",
+          "The code must be complete, not a fragment or pseudocode. Use sensible defaults and comments where helpful.",
+          "For HTML/CSS/JavaScript website or UI requests, return a single self-contained HTML file with embedded CSS and JavaScript so the preview runs immediately.",
+          "For other languages or frameworks, return one clearly named source file. The preview control will show the source code if a browser preview is not possible.",
+          "Never include secrets or fabricated credentials. Use safe placeholders for external services.",
+          languageDirective
+        ].filter(Boolean).join("\n") },
+        ...messages.slice(-8),
+        { role: "user", content: "Generate the requested code as one complete downloadable file. Latest request: " + latest }
+      ] }),
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error?.message || "Code generation failed.");
+    const raw = data.choices?.[0]?.message?.content || "";
+    const clean = raw.replace(/^\uFEFF/, "").replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "").trim();
+    const parsed = JSON.parse(clean);
+    if (typeof parsed.code !== "string" || parsed.code.trim().length < 20) throw new Error("The generated code file was incomplete.");
+    const filename = String(parsed.filename || "helusic-generated-code.txt").replace(/[^a-zA-Z0-9._-]/g, "-").slice(0, 100);
+    return { filename, language: String(parsed.language || "text").slice(0, 40), code: parsed.code.slice(0, 200000), explanation: String(parsed.explanation || "").slice(0, 500) };
+  } finally { clearTimeout(timer); }
+}
+
 app.post("/api/chat", async (req, res) => {
   const messages = normalizeMessages(req.body || {});
   if (!messages.length || messages[messages.length - 1].role !== "user") {
@@ -457,7 +499,7 @@ app.post("/api/chat", async (req, res) => {
         console.warn("Language-style retry failed:", languageRetryError.message);
       }
     }
-    if (wantsResearch) {
+    if (isCodeGenerationRequest(messages)) {\n      try { result.codeArtifact = await generateCodeArtifact(messages, languageDirective); }\n      catch (codeError) { console.warn("Code artifact generation failed:", codeError.message); }\n    }\n    if (wantsResearch) {
       result.research = {
         performed: research.available && research.sources.length > 0,
         status: research.available ? (research.sources.length ? "completed" : "no_sources_found") : "unavailable",

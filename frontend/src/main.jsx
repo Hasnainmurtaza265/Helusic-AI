@@ -4,7 +4,7 @@ import {
   Activity, AudioLines, Bot, ChevronDown, CircleHelp, Code2, Compass, Cpu,
   FileText, Globe2, Image, Menu, Mic, Paperclip, Plus, Search, Send,
   Settings2, Sparkles, SquarePen, X, Zap, Command, Clock3, PanelRight,
-  MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight, LogIn, Pin, Trash2
+  MessageSquare, WandSparkles, Wifi, ShieldCheck, ArrowUpRight, LogIn, Pin, Trash2, Download, Eye
 } from "lucide-react";
 import "./style.css";
 import WebsiteStudio from "./WebsiteStudio.jsx";
@@ -32,6 +32,23 @@ function Orb({ small = false }) {
     <b className="orb-dot dot-one" /><b className="orb-dot dot-two" /><b className="orb-dot dot-three" />
     <i className="orb-spark spark-one" /><i className="orb-spark spark-two" />
   </div>;
+}
+
+function CodeArtifact({ artifact }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const code = String(artifact?.code || "");
+  const isHtml = /html/i.test(artifact?.language || "") || /<\s*!doctype html|<\s*html[\s>]/i.test(code);
+  function downloadFile() {
+    const blob = new Blob([code], { type: isHtml ? "text/html;charset=utf-8" : "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url; link.download = artifact.filename || "helusic-code.txt";
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+  }
+  return <section className="code-artifact">
+    <div className="code-artifact-head"><div><span className="code-file-icon"><Code2 size={16}/></span><div><strong>{artifact.filename || "generated-code"}</strong><small>{artifact.language || "Code"} · Ready to use</small></div></div><button type="button" onClick={downloadFile}><Download size={14}/> Download file</button></div>
+    <div className="code-artifact-actions"><button type="button" className="code-preview-btn" onClick={() => setPreviewOpen(value => !value)}><Eye size={14}/>{previewOpen ? "Hide preview" : "Preview"}</button><span>{isHtml ? "Live HTML preview" : "Code preview"}</span></div>
+    {previewOpen && <div className="code-artifact-preview">{isHtml ? <iframe title="Generated code preview" sandbox="allow-scripts" srcDoc={code}/> : <pre><code>{code}</code></pre>}</div>}
+  </section>;
 }
 
 function App() {
@@ -166,7 +183,7 @@ function App() {
         sessionStorage.setItem("helusic_conversation_id", data.conversationId);
         refreshSavedConversations();
       }
-      setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider, sources: data.research?.sources || [], researchStatus: data.research?.status || null }]);
+      setMessages(items => [...items, { role: "assistant", text: data.reply, provider: data.provider, sources: data.research?.sources || [], researchStatus: data.research?.status || null, codeArtifact: data.codeArtifact || null }]);
       if (activeMode === "Voice studio") speakReply(data.reply);
       if (!authToken && data.guestRemaining === 0) { localStorage.setItem("helusic_guest_used", "true"); setAuthError("You have used your one free guest message. Create an account to continue."); setAuthOpen(true); }
     } catch (error) {
@@ -312,7 +329,7 @@ function App() {
             <div className="empty-chat-hero"><div className="empty-chat-orb"><Orb/></div><span className="eyebrow"><span/> YOUR AI IS READY</span><h1>HELUSIC AI</h1><p>Ask anything. Explore ideas, get help with code, or start a conversation.</p><div className="empty-prompts"><button onClick={() => sendMessage("What can you help me with?")}>What can you help me with?</button><button onClick={() => sendMessage("Help me build a project")}>Help me build a project</button><button onClick={() => sendMessage("Explain something new to me")}>Teach me something new</button></div></div>
           </div> : <div className="conversation">
             <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); window.speechSynthesis?.cancel(); }}><SquarePen size={15}/> New chat</button></div>
-            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => { if (window.helusicPendingAudio) { const pendingUrl = window.helusicPendingAudio; const audio = new Audio(pendingUrl); audio.onended = () => { URL.revokeObjectURL(pendingUrl); window.helusicPendingAudio = null; }; audio.play().catch(() => setToast("Tap Listen again to play the Urdu voice.")); } else speakReply(m.text); }}><AudioLines size={13}/> Listen</button>}{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
+            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && m.codeArtifact && <CodeArtifact artifact={m.codeArtifact}/ >}{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => { if (window.helusicPendingAudio) { const pendingUrl = window.helusicPendingAudio; const audio = new Audio(pendingUrl); audio.onended = () => { URL.revokeObjectURL(pendingUrl); window.helusicPendingAudio = null; }; audio.play().catch(() => setToast("Tap Listen again to play the Urdu voice.")); } else speakReply(m.text); }}><AudioLines size={13}/> Listen</button>}{m.sources?.length > 0 && <div className="research-sources"><strong>Research sources</strong>{m.sources.map((source,index)=><a key={source.url} href={source.url} target="_blank" rel="noreferrer"><span>[{index+1}] {source.title}</span><ArrowUpRight size={13}/></a>)}</div>}{m.researchStatus === "unavailable" && <small className="research-note">Live web research was unavailable for this response.</small>}</div></div>)}
             {busy && <div className="message assistant"><div className="message-mark"><Orb small/></div><div><small>HELUSIC AI</small><p className="typing"><i/><i/><i/></p></div></div>}
           </div>}
           <div className="composer-wrap">
