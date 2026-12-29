@@ -140,6 +140,8 @@ function App() {
       .trim();
     if (!spokenText) return;
     window.speechSynthesis?.cancel();
+    if (window.helusicPendingAudio) URL.revokeObjectURL(window.helusicPendingAudio);
+    window.helusicPendingAudio = null;
     if (/[\u0600-\u06FF]/.test(spokenText)) {
       try {
         setToast("Preparing Pakistani Urdu voice… the first download is about 65 MB.");
