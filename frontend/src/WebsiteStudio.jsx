@@ -26,7 +26,15 @@ export default function WebsiteStudio({ active, authToken, onRequireAuth, onToas
       if (!data.html || !data.html.includes("<")) throw new Error("The AI did not return a valid website. Please try again.");
       setResult(data);
       setStage("Your website is ready to preview.");
-    } catch (error) { setStage(error.message || "Something went wrong."); onToast?.(error.message || "Website generation failed."); }
+    } catch (error) {
+      const message = error.name === "AbortError"
+        ? "Website generation timed out. Please retry with a shorter brief."
+        : error instanceof TypeError
+          ? "HELUSIC AI could not reach its backend. The backend may be offline or the deployed frontend origin may be blocked by CORS. The backend has been updated to allow Vercel deployments; redeploy it and try again."
+          : error.message || "Something went wrong.";
+      setStage(message);
+      onToast?.(message);
+    }
     finally { setBusy(false); }
   }
   function downloadWebsite() {
