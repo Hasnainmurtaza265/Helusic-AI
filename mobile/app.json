@@ -8,17 +8,26 @@
     "scheme": "helusicai",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.hasnainmurtaza.helusicai"
+      "bundleIdentifier": "com.hasnainmurtaza.helusicai",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "HELUSIC AI uses the microphone to transcribe your voice prompts.",
+        "NSSpeechRecognitionUsageDescription": "HELUSIC AI uses speech recognition to turn your voice into text."
+      }
     },
     "android": {
       "package": "com.hasnainmurtaza.helusicai",
       "adaptiveIcon": {
         "backgroundColor": "#08111f"
-      }
+      },
+      "permissions": [
+        "RECORD_AUDIO"
+      ]
     },
     "extra": {
       "apiUrl": ""
     },
-    "plugins": []
+    "plugins": [
+      "expo-speech-recognition"
+    ]
   }
 }
