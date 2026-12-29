@@ -21,6 +21,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import ai.helusic.mobile.MainActivity
+import ai.helusic.mobile.accessibility.DeviceCommandRouter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -112,6 +113,11 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun askHelusic(command: String) {
+        val deviceActionReply = DeviceCommandRouter.execute(this, command)
+        if (deviceActionReply != null) {
+            mainHandler.post { speakAndResume(deviceActionReply) }
+            return
+        }
         updateNotification("HELUSIC is thinking…")
         networkExecutor.execute {
             val answer = try {
