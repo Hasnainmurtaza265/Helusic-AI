@@ -430,12 +430,12 @@ app.post("/api/chat", async (req, res) => {
         result = await askOpenAI(messages, mode, researchContext, languageDirective);
       } catch (cloudError) {
         // Hybrid mode: if cloud AI is unreachable, try the local Ollama model.
-        result = await askOllama(messages, mode, researchContext);
+        result = await askOllama(messages, mode, researchContext, languageDirective);
         result.fallback = true;
         result.fallbackReason = cloudError.message || "Cloud provider unavailable";
       }
     } else {
-      result = await askOllama(messages, mode, researchContext);
+      result = await askOllama(messages, mode, researchContext, languageDirective);
     }
     if (languageDirective && containsDevanagari(result.reply)) {
       const strictRetry = languageDirective + "\\nYour previous draft used the wrong writing system. Rewrite the entire answer in Latin letters only. Do not include any Devanagari characters.";
