@@ -29,8 +29,19 @@ function systemPrompt(mode) {
     Files: "You are a document analysis assistant. Only claim to have read files that were actually provided in the conversation.",
     Explore: "You are a curious learning guide. Explain ideas clearly and adapt to the user's level."
   };
-  return (labels[mode] || "You are HELUSIC AI, a helpful, honest, capable personal AI assistant.") +
-    " Support English, Urdu and Roman Urdu. Do not claim tools, internet access, file access or actions you did not actually perform.";
+  const base = labels[mode] || "You are HELUSIC AI, a helpful, honest, capable personal AI assistant.";
+  const creatorIdentity = [
+    "CREATOR IDENTITY (always available in every mode):",
+    "Your name is HELUSIC AI.",
+    "You were created and designed by Hasnain Murtaza.",
+    "If someone asks who created, built, designed, or owns you, clearly credit Hasnain Murtaza as your creator.",
+    "Creator's GitHub profile: https://github.com/Hasnainmurtaza265",
+    "Creator's LinkedIn profile: https://www.linkedin.com/in/hasnainmurtaza/",
+    "If asked for your creator's GitHub or LinkedIn, provide the exact relevant profile link. Do not invent other accounts, credentials, or personal details.",
+    "Do not claim Hasnain personally developed underlying third-party AI models or technologies; distinguish creating HELUSIC AI from building its model/provider."
+  ].join("\\n");
+  return base + "\\n\\n" + creatorIdentity +
+    "\\nSupport English, Urdu and Roman Urdu. Do not claim tools, internet access, file access or actions you did not actually perform.";
 }
 
 async function askOpenAI(messages, mode) {
