@@ -75,14 +75,35 @@ const conversationSchema = new mongoose.Schema({
   mode: { type: String, default: "Assistant", maxlength: 40 },
   pinned: { type: Boolean, default: false },
   messages: { type: [messageSchema], default: [] },
-  updatedAt: { type: Date, default: Date.now },
-  expiresAt: { type: Date, default: null }
+  updatedAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 conversationSchema.index({ updatedAt: -1 });
-conversationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 const Conversation = mongoose.models.Conversation || mongoose.model("Conversation", conversationSchema);
 let databaseState = "not_configured";
 let databaseError = null;
+
+const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+async function purgeExpiredMessages(userId = null) {
+  const cutoff = new Date(Date.now() - MESSAGE_RETENTION_MS);
+  const filter = userId ? { userId: new mongoose.Types.ObjectId(userId) } : {};
+  const result = await Conversation.collection.updateMany(filter, [{
+    $set: {
+      messages: {
+        $filter: {
+          input: { $ifNull: ["$messages", []] },
+          as: "message",
+          cond: { $gt: ["$message.createdAt", cutoff] }
+        }
+      }
+    }
+  }]);
+  await Conversation.collection.deleteMany({
+    ...filter,
+    $expr: { $eq: [{ $size: { $ifNull: ["$messages", []] } }, 0] }
+  });
+  return { modifiedCount: result.modifiedCount || 0, cutoff };
+}
 
 async function connectDatabase() {
   if (!MONGO_URI) {
@@ -94,15 +115,11 @@ async function connectDatabase() {
     await mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 10000 });
     databaseState = "connected";
     databaseError = null;
-    // Backfill expiry for existing conversations, then let MongoDB's TTL monitor
-    // automatically remove chats 30 days after their last activity.
-    const retentionMs = 30 * 24 * 60 * 60 * 1000;
-    await Conversation.collection.updateMany(
-      { expiresAt: { $exists: false } },
-      [{ $set: { expiresAt: { $add: ["$updatedAt", retentionMs] } } }]
-    );
-    await Conversation.collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-    console.log("MongoDB connected successfully. Conversation retention: 30 days.");
+    // Remove the previous conversation-level TTL index. Retention now applies
+    // to each individual embedded message, not to the entire conversation.
+    await Conversation.collection.dropIndex("expiresAt_1").catch(() => {});
+    await Conversation.collection.updateMany({}, { $unset: { expiresAt: "" } });
+    console.log("MongoDB connected successfully. Individual message retention: 30 days.");
   } catch (error) {
     databaseState = "error";
     databaseError = error.message;
@@ -281,11 +298,26 @@ app.get("/api/auth/me", requireAuth, async (req, res) => {
   res.json({ user: { id: String(user._id), name: user.name, email: user.email } });
 });
 
+app.get("/api/maintenance/expire-messages", async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.authorization !== "Bearer " + secret) {
+    return res.status(401).json({ error: "Unauthorized." });
+  }
+  if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected." });
+  try {
+    const result = await purgeExpiredMessages();
+    res.json({ success: true, message: "Expired messages removed.", modifiedConversations: result.modifiedCount, cutoff: result.cutoff });
+  } catch (error) {
+    console.error("Scheduled message cleanup failed:", error.message);
+    res.status(500).json({ error: "Unable to remove expired messages." });
+  }
+});
+
 app.get("/api/conversations", requireAuth, async (req, res) => {
   if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
   try {
-    await Conversation.deleteMany({ userId: req.auth.sub, expiresAt: { $lte: new Date() } });
-    const conversations = await Conversation.find({ userId: req.auth.sub, $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] }, { title: 1, mode: 1, pinned: 1, updatedAt: 1, messages: 1 }).sort({ pinned: -1, updatedAt: -1 }).limit(50).lean();
+    await purgeExpiredMessages(req.auth.sub);
+    const conversations = await Conversation.find({ userId: req.auth.sub }, { title: 1, mode: 1, pinned: 1, updatedAt: 1, messages: 1 }).sort({ pinned: -1, updatedAt: -1 }).limit(50).lean();
     res.json({ conversations });
   } catch (error) { res.status(500).json({ error: "Unable to load conversation history." }); }
 });
@@ -293,6 +325,7 @@ app.get("/api/conversations/:id", requireAuth, async (req, res) => {
   if (databaseState !== "connected") return res.status(503).json({ error: "MongoDB is not connected.", database: databaseState });
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid conversation ID." });
   try {
+    await purgeExpiredMessages(req.auth.sub);
     const conversation = await Conversation.findOne({ _id: req.params.id, userId: req.auth.sub }).lean();
     if (!conversation) return res.status(404).json({ error: "Conversation not found." });
     res.json({ conversation });
@@ -538,6 +571,7 @@ app.post("/api/chat", async (req, res) => {
     // Persist chat messages only for signed-in users. Guest chat content is never stored.
     if (auth && databaseState === "connected") {
       try {
+        await purgeExpiredMessages(auth.sub);
         const requestedId = req.body.conversationId;
         const conversation = requestedId && mongoose.isValidObjectId(requestedId)
           ? await Conversation.findOne({ _id: requestedId, userId: auth.sub }) : null;
@@ -551,7 +585,6 @@ app.post("/api/chat", async (req, res) => {
         record.messages.push({ role: "user", content: userText });
         record.messages.push({ role: "assistant", content: result.reply, provider: result.provider });
         record.updatedAt = new Date();
-        record.expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
         await record.save();
         result.conversationId = String(record._id);
         result.historySaved = true;
