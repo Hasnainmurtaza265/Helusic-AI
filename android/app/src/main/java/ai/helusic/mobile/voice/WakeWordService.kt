@@ -2,6 +2,7 @@ package ai.helusic.mobile.voice
 
 import ai.helusic.mobile.BuildConfig
 import com.openwakeword.OpenWakeWord
+import android.media.AudioRecord
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -38,6 +39,8 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private var activationAnnouncementPending = false
     private var activationAnnounced = false
     private var handlingCommand = false
+    private var startupRecoveryAttempts = 0
+    private var startupCheckRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -70,12 +73,9 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                 android.util.Log.i("HELUSIC_WAKE", "Hey Jarvis detected; score=$score")
                 mainHandler.post { onWakeWordDetected(score) }
             }
-            updateNotification("Wake-word engine starting…")
-            mainHandler.postDelayed({
-                if (!handlingCommand && wakeWordDetector != null) {
-                    updateNotification("Listening for “Hey Jarvis” • say it clearly")
-                }
-            }, 1800L)
+            updateNotification("Starting wake-word engine…")
+            android.util.Log.i("HELUSIC_WAKE", "Detector created; waiting for microphone capture")
+            monitorWakeWordStartup(System.currentTimeMillis())
             activationAnnouncementPending = true
             announceActivationWhenReady()
         } catch (error: Exception) {
@@ -85,8 +85,75 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * The library's start() returns before its worker has opened the microphone.
+     * Its worker can also exit while its private isRunning flag remains true.
+     * Inspect the pinned library's worker/AudioRecord state so we never report
+     * "Listening" until capture is genuinely active.
+     */
+    private fun monitorWakeWordStartup(startedAt: Long) {
+        startupCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        val check = object : Runnable {
+            override fun run() {
+                if (handlingCommand || wakeWordDetector == null) return
+                val captureState = try {
+                    val detector = wakeWordDetector!!
+                    val threadField = OpenWakeWord::class.java.getDeclaredField("processingThread").apply { isAccessible = true }
+                    val audioField = OpenWakeWord::class.java.getDeclaredField("audioRecord").apply { isAccessible = true }
+                    val worker = threadField.get(detector) as? Thread
+                    val recorder = audioField.get(detector) as? AudioRecord
+                    when {
+                        worker?.isAlive != true -> false
+                        recorder == null -> null
+                        else -> recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e("HELUSIC_WAKE", "Could not inspect microphone startup", error)
+                    null
+                }
+
+                when {
+                    captureState == true -> {
+                        startupRecoveryAttempts = 0
+                        android.util.Log.i("HELUSIC_WAKE", "Microphone capture is active; wake-word engine ready")
+                        updateNotification("Listening for “Hey Jarvis”")
+                    }
+                    captureState == false -> recoverWakeWordStartup("Wake-word worker stopped before microphone capture")
+                    System.currentTimeMillis() - startedAt >= 30000L ->
+                        recoverWakeWordStartup("Microphone did not become ready within 30 seconds")
+                    else -> mainHandler.postDelayed(this, 500L)
+                }
+            }
+        }
+        startupCheckRunnable = check
+        mainHandler.postDelayed(check, 500L)
+    }
+
+    private fun recoverWakeWordStartup(reason: String) {
+        startupCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        startupCheckRunnable = null
+        startupRecoveryAttempts++
+        android.util.Log.e("HELUSIC_WAKE", "$reason; recovery attempt $startupRecoveryAttempts")
+        updateNotification("Microphone startup failed • recovering ($startupRecoveryAttempts/3)")
+        try { wakeWordDetector?.release() } catch (error: Exception) {
+            android.util.Log.w("HELUSIC_WAKE", "Detector release during recovery failed", error)
+        }
+        wakeWordDetector = null
+        if (startupRecoveryAttempts > 3) {
+            updateNotification("Wake-word engine failed • reopen HELUSIC")
+            android.util.Log.e("HELUSIC_WAKE", "Wake-word startup recovery exhausted")
+            stopSelf()
+            return
+        }
+        mainHandler.postDelayed({
+            if (!handlingCommand) startWakeWordEngine()
+        }, 1500L * startupRecoveryAttempts)
+    }
+
     private fun onWakeWordDetected(score: Float) {
         if (handlingCommand) return
+        startupCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        startupCheckRunnable = null
         handlingCommand = true
         try { wakeWordDetector?.stop() } catch (_: Exception) {}
         updateNotification("“Hey Jarvis” detected • HELUSIC is here")
@@ -253,6 +320,8 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        startupCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        startupCheckRunnable = null
         try { speechRecognizer?.destroy() } catch (_: Exception) {}
         try { wakeWordDetector?.stop(); wakeWordDetector?.release() } catch (_: Exception) {}
         textToSpeech?.stop()
