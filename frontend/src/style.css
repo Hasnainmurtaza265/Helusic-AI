@@ -306,3 +306,17 @@
 .settings-options b{font-size:12px;color:#e8f3ff}
 .settings-options small{margin-top:4px;color:#91a6bf;font-size:10px;line-height:1.5}
 @media(max-width:520px){.settings-backdrop{padding:12px}.settings-modal>header{padding:18px}.settings-options{padding:12px}}
+
+/* Make URLs in AI chat responses easy to recognize and open. */
+.message.assistant p a {
+  color: #69bfff;
+  text-decoration: underline;
+  text-decoration-color: rgba(105, 191, 255, .48);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  transition: color .16s ease, text-decoration-color .16s ease;
+}
+.message.assistant p a:hover {
+  color: #a3dcff;
+  text-decoration-color: currentColor;
+}
