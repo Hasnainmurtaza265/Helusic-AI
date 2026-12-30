@@ -83,10 +83,6 @@ class MainActivity : ComponentActivity() {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), permissionRequest)
             return
         }
-        if (BuildConfig.PICOVOICE_ACCESS_KEY.isBlank()) {
-            Toast.makeText(this, "Add PICOVOICE_ACCESS_KEY in android/local.properties first.", Toast.LENGTH_LONG).show()
-            return
-        }
         ContextCompat.startForegroundService(this, Intent(this, WakeWordService::class.java))
         status.text = "HELUSIC AI is listening for its wake word. Keep the notification visible."
     }
