@@ -34,6 +34,27 @@ function Orb({ small = false }) {
   </div>;
 }
 
+function MessageText({ text }) {
+  const content = String(text || "");
+  const linkPattern = /(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+))/g;
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+  while ((match = linkPattern.exec(content)) !== null) {
+    if (match.index > lastIndex) parts.push(content.slice(lastIndex, match.index));
+    const markdownLabel = match[2];
+    const markdownUrl = match[3];
+    const rawUrl = match[4];
+    const href = markdownUrl || rawUrl.replace(/[),.!?;:]+$/, "");
+    const trailing = rawUrl ? rawUrl.slice(href.length) : "";
+    parts.push(<a key={match.index} href={href} target="_blank" rel="noopener noreferrer">{markdownLabel || href}</a>);
+    if (trailing) parts.push(trailing);
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < content.length) parts.push(content.slice(lastIndex));
+  return <>{parts.map((part, index) => typeof part === "string" ? part : React.cloneElement(part, { key: part.key || index }))}</>;
+}
+
 function CodeArtifact({ artifact }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const code = String(artifact?.code || "");
@@ -330,7 +351,7 @@ function App() {
             <div className="empty-chat-hero"><div className="empty-chat-orb"><Orb/></div><span className="eyebrow"><span/> YOUR AI IS READY</span><h1>HELUSIC AI</h1><p>Ask anything. Explore ideas, get help with code, or start a conversation.</p><div className="empty-prompts"><button onClick={() => sendMessage("What can you help me with?")}>What can you help me with?</button><button onClick={() => sendMessage("Help me build a project")}>Help me build a project</button><button onClick={() => sendMessage("Explain something new to me")}>Teach me something new</button></div></div>
           </div> : <div className="conversation">
             <div className="conversation-heading"><span>CONVERSATION · {activeMode.toUpperCase()}</span><button onClick={() => { setMessages([]); setConversationId(""); sessionStorage.removeItem("helusic_conversation_id"); window.speechSynthesis?.cancel(); }}><SquarePen size={15}/> New chat</button></div>
-            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && m.codeArtifact && <CodeArtifact artifact={m.codeArtifact}/>}{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => { if (window.helusicPendingAudio) { const pendingUrl = window.helusicPendingAudio; const audio = new Audio(pendingUrl); audio.onended = () => { URL.revokeObjectURL(pendingUrl); window.helusicPendingAudio = null; }; audio.play().catch(() => setToast("Tap Listen again to play the Urdu voice.")); } else speakReply(m.text); }}><AudioLines size={13}/> Listen</button>}</div></div>)}
+            {messages.map((m,i)=><div className={"message "+m.role} key={i}>{m.role === "assistant" ? <div className="message-mark"><Orb small/></div> : <div className="user-mark">H</div>}<div><small>{m.role === "assistant" ? "HELUSIC AI" : "YOU"}</small><p><MessageText text={m.text}/></p>{m.role === "assistant" && m.codeArtifact && <CodeArtifact artifact={m.codeArtifact}/>}{m.role === "assistant" && <button className="speak-message" type="button" onClick={() => { if (window.helusicPendingAudio) { const pendingUrl = window.helusicPendingAudio; const audio = new Audio(pendingUrl); audio.onended = () => { URL.revokeObjectURL(pendingUrl); window.helusicPendingAudio = null; }; audio.play().catch(() => setToast("Tap Listen again to play the Urdu voice.")); } else speakReply(m.text); }}><AudioLines size={13}/> Listen</button>}</div></div>)}
             {busy && <div className="message assistant"><div className="message-mark"><Orb small/></div><div><small>HELUSIC AI</small><p className="typing"><i/><i/><i/></p></div></div>}
           </div>}
           <div className="composer-wrap">
