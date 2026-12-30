@@ -8,7 +8,6 @@ plugins {
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) localPropertiesFile.inputStream().use(localProperties::load)
-val picovoiceKey = localProperties.getProperty("PICOVOICE_ACCESS_KEY", "")
 val apiBaseUrl = localProperties.getProperty("HELUSIC_API_BASE_URL", "http://10.0.2.2:4000")
 
 android {
@@ -19,10 +18,9 @@ android {
         applicationId = "ai.helusic.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
-        buildConfigField("String", "PICOVOICE_ACCESS_KEY", "${'"'}${picovoiceKey}${'"'}")
-        buildConfigField("String", "HELUSIC_API_BASE_URL", "${'"'}${apiBaseUrl}${'"'}")
+        versionCode = 2
+        versionName = "0.2.0"
+        buildConfigField("String", "HELUSIC_API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildFeatures { buildConfig = true }
@@ -34,7 +32,7 @@ android {
 }
 
 dependencies {
-    implementation("ai.picovoice:porcupine-android:4.0.2")
+    implementation("com.github.msnilsen:openwakeword-android:0.1.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.core:core-ktx:1.15.0")
 }
