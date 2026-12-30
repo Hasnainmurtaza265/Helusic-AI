@@ -1,7 +1,7 @@
 # HELUSIC AI — Android Voice Companion (experimental)
 
 This is the native Android companion for the HELUSIC AI workspace. It uses:
-- Porcupine on-device wake-word detection (microphone stays on-device until the wake word).
+- OpenWakeWord Android port for free, on-device wake-word detection using ONNX Runtime (no API key).
 - Android SpeechRecognizer for command transcription (availability/offline language support depends on the phone).
 - The existing HELUSIC backend \`POST /api/chat\` for AI responses. The backend selects cloud AI when configured, otherwise its Ollama fallback.
 - Android TextToSpeech for spoken replies.
@@ -22,7 +22,7 @@ This is the native Android companion for the HELUSIC AI workspace. It uses:
 5. Start the HELUSIC backend and make sure the phone can reach it.
 6. Build and install the Android app. Open HELUSIC AI and grant microphone + notification permissions.
 7. Tap **Enable device control**. Android Accessibility settings will open. Find **HELUSIC AI Device Control** and enable it yourself. Android displays its standard warning because Accessibility can interact with on-screen content.
-8. Return to HELUSIC AI. Tap **Enable Hey Helusic** to start the visible foreground microphone service. The ongoing notification indicates when wake-word listening is active.
+8. Return to HELUSIC AI. Tap **Enable Hey Helusic** to start the visible foreground microphone service. For this first integration test, say **Hey Jarvis** (temporary built-in model). The custom **Hey HELUSIC** model still needs to be trained and added as an ONNX asset.
 
 ## Supported first-stage voice commands
 
@@ -53,6 +53,6 @@ Unknown requests continue to the HELUSIC AI backend. App names are currently a s
 
 - The Accessibility Service is part of this native Android companion project. It is not yet bridged into the separate Expo/React Native \`mobile/\` app.
 - The service must be enabled manually. Android/OEM restrictions, force-stop, battery optimization, microphone privacy controls and permission revocation can interrupt operation.
-- The wake-word model is not included in this repository; it must be downloaded for the exact phrase and Android target from Picovoice Console.
+- The current Android integration uses the built-in Hey Jarvis model only as a temporary smoke test. A custom Hey HELUSIC ONNX model must be trained, bundled, and tested before the app can listen for that exact phrase.
 - Android SpeechRecognizer may use network services; fully offline transcription depends on device speech services and installed language packs.
 - This is an experimental starter, not a verified release build. Build and test on a physical Android device before relying on it.
