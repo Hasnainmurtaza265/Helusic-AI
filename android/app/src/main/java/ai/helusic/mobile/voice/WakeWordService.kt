@@ -63,25 +63,37 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             // Replace with a trained HELUSIC ONNX model once it is generated.
             wakeWordDetector = OpenWakeWord.Builder(this)
                 .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
-                .setThreshold(0.5f)
+                .setThreshold(0.35f) // More sensitive; verify false-positive rate on the phone.
+                .setDebounceMs(2500L)
                 .build()
-            wakeWordDetector?.start { _ ->
-                mainHandler.post { onWakeWordDetected() }
+            wakeWordDetector?.start { score ->
+                android.util.Log.i("HELUSIC_WAKE", "Hey Jarvis detected; score=$score")
+                mainHandler.post { onWakeWordDetected(score) }
             }
-            updateNotification("Listening for “Hey Jarvis” (temporary test phrase)")
+            updateNotification("Wake-word engine starting…")
+            mainHandler.postDelayed({
+                if (!handlingCommand && wakeWordDetector != null) {
+                    updateNotification("Listening for “Hey Jarvis” • say it clearly")
+                }
+            }, 1800L)
             activationAnnouncementPending = true
             announceActivationWhenReady()
         } catch (error: Exception) {
-            updateNotification("Wake-word setup error: ${error.message ?: "check model and key"}")
+            android.util.Log.e("HELUSIC_WAKE", "Wake-word setup failed", error)
+            updateNotification("Wake-word setup error: ${error.message ?: "see Android logs"}")
             stopSelf()
         }
     }
 
-    private fun onWakeWordDetected() {
+    private fun onWakeWordDetected(score: Float) {
         if (handlingCommand) return
         handlingCommand = true
         try { wakeWordDetector?.stop() } catch (_: Exception) {}
-        updateNotification("Hey! Listening to your command…")
+        updateNotification("“Hey Jarvis” detected • HELUSIC is here")
+        if (ttsReady && textToSpeech != null) {
+            val result = textToSpeech?.speak("I’m here. Listening.", TextToSpeech.QUEUE_FLUSH, null, "helusic-wake-ack")
+            if (result == TextToSpeech.SUCCESS) return
+        }
         beginSpeechRecognition()
     }
 
@@ -92,12 +104,15 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
         }
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
             recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: android.os.Bundle?) { updateNotification("Speak now…") }
-                override fun onBeginningOfSpeech() {}
+                override fun onReadyForSpeech(params: android.os.Bundle?) { updateNotification("I’m listening • speak your command now") }
+                override fun onBeginningOfSpeech() { updateNotification("Hearing your command…") }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { updateNotification("Processing your request…") }
-                override fun onError(error: Int) { speakAndResume("I couldn't hear that. Please try again.") }
+                override fun onError(error: Int) {
+                    android.util.Log.w("HELUSIC_WAKE", "Speech recognition error=$error")
+                    speakAndResume("I couldn’t hear that. Please try again.")
+                }
                 override fun onResults(results: android.os.Bundle?) {
                     val command = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (command.isNullOrBlank()) speakAndResume("I didn't catch your command.")
@@ -166,11 +181,17 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) {
-                    if (utteranceId == "helusic-response") mainHandler.post { resumeWakeWordAfterDelay() }
+                    when (utteranceId) {
+                        "helusic-wake-ack" -> mainHandler.post { beginSpeechRecognition() }
+                        "helusic-response" -> mainHandler.post { resumeWakeWordAfterDelay() }
+                    }
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    if (utteranceId == "helusic-response") mainHandler.post { resumeWakeWordAfterDelay() }
+                    when (utteranceId) {
+                        "helusic-wake-ack" -> mainHandler.post { beginSpeechRecognition() }
+                        "helusic-response" -> mainHandler.post { resumeWakeWordAfterDelay() }
+                    }
                 }
             })
             announceActivationWhenReady()
