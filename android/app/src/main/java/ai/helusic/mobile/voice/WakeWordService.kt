@@ -35,6 +35,8 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private var activationAnnouncementPending = false
+    private var activationAnnounced = false
     private var handlingCommand = false
 
     override fun onCreate() {
@@ -67,6 +69,8 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                 mainHandler.post { onWakeWordDetected() }
             }
             updateNotification("Listening for “Hey Jarvis” (temporary test phrase)")
+            activationAnnouncementPending = true
+            announceActivationWhenReady()
         } catch (error: Exception) {
             updateNotification("Wake-word setup error: ${error.message ?: "check model and key"}")
             stopSelf()
@@ -169,6 +173,21 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                     if (utteranceId == "helusic-response") mainHandler.post { resumeWakeWordAfterDelay() }
                 }
             })
+            announceActivationWhenReady()
+        }
+    }
+
+    private fun announceActivationWhenReady() {
+        if (!activationAnnouncementPending || !ttsReady || activationAnnounced) return
+        val spoken = textToSpeech?.speak(
+            "HELUSIC activated. I'm listening. How can I help you?",
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "helusic-activated"
+        )
+        if (spoken == TextToSpeech.SUCCESS) {
+            activationAnnounced = true
+            activationAnnouncementPending = false
         }
     }
 
