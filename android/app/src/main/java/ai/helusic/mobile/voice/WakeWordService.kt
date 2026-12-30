@@ -1,8 +1,7 @@
 package ai.helusic.mobile.voice
 
 import ai.helusic.mobile.BuildConfig
-import ai.picovoice.porcupine.PorcupineManager
-import ai.picovoice.porcupine.PorcupineManagerCallback
+import com.openwakeword.OpenWakeWord
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -32,7 +31,7 @@ import java.util.concurrent.Executors
 class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val networkExecutor = Executors.newSingleThreadExecutor()
-    private var porcupineManager: PorcupineManager? = null
+    private var wakeWordDetector: OpenWakeWord? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
@@ -41,7 +40,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        val notification = buildNotification("Listening for “Hey Helusic”")
+        val notification = buildNotification("Listening for “Hey Jarvis” (temporary test phrase)")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
@@ -56,17 +55,18 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startWakeWordEngine() {
-        if (porcupineManager != null || handlingCommand) return
+        if (wakeWordDetector != null || handlingCommand) return
         try {
-            porcupineManager = PorcupineManager.Builder()
-                .setAccessKey(BuildConfig.PICOVOICE_ACCESS_KEY)
-                .setKeywordPath("hey-helusic_android.ppn")
-                .setSensitivity(0.65f)
-                .build(this, PorcupineManagerCallback { _ ->
-                    mainHandler.post { onWakeWordDetected() }
-                })
-            porcupineManager?.start()
-            updateNotification("Listening for “Hey Helusic”")
+            // Temporary built-in phrase for validating the free offline engine.
+            // Replace with a trained HELUSIC ONNX model once it is generated.
+            wakeWordDetector = OpenWakeWord.Builder(this)
+                .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
+                .setThreshold(0.5f)
+                .build()
+            wakeWordDetector?.start { _ ->
+                mainHandler.post { onWakeWordDetected() }
+            }
+            updateNotification("Listening for “Hey Jarvis” (temporary test phrase)")
         } catch (error: Exception) {
             updateNotification("Wake-word setup error: ${error.message ?: "check model and key"}")
             stopSelf()
@@ -76,7 +76,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
     private fun onWakeWordDetected() {
         if (handlingCommand) return
         handlingCommand = true
-        try { porcupineManager?.stop() } catch (_: Exception) {}
+        try { wakeWordDetector?.stop() } catch (_: Exception) {}
         updateNotification("Hey! Listening to your command…")
         beginSpeechRecognition()
     }
@@ -178,8 +178,8 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             speechRecognizer = null
             handlingCommand = false
             try {
-                porcupineManager?.delete()
-                porcupineManager = null
+                wakeWordDetector?.release()
+                wakeWordDetector = null
             } catch (_: Exception) {}
             startWakeWordEngine()
         }, 1200)
@@ -214,7 +214,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         try { speechRecognizer?.destroy() } catch (_: Exception) {}
-        try { porcupineManager?.stop(); porcupineManager?.delete() } catch (_: Exception) {}
+        try { wakeWordDetector?.stop(); wakeWordDetector?.release() } catch (_: Exception) {}
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         networkExecutor.shutdownNow()
