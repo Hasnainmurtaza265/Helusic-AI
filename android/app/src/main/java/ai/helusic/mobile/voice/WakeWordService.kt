@@ -239,7 +239,7 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
             )
             if (result == TextToSpeech.SUCCESS) return
         }
-        scheduleListeningRestart(1800L)
+        mainHandler.postDelayed({ finishResponseAndListenAgain() }, 1800L)
     }
 
     override fun onInit(status: Int) {
