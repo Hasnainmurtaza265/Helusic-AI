@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
             setPadding(48, 72, 48, 48)
         }
         status = TextView(this).apply {
-            text = "HELUSIC AI • Voice & Device Assistant\n\nChecking device-control permission…"
+            text = "HELUSIC AI • Background Voice Assistant\n\nChecking device-control permission…"
             textSize = 20f
         }
         val accessibility = Button(this).apply {
@@ -39,14 +39,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         val start = Button(this).apply {
-            text = "Enable Hey Helusic"
+            text = "Start background listening"
             setOnClickListener { requestVoicePermissionsAndStart() }
         }
         val stop = Button(this).apply {
             text = "Pause listening"
             setOnClickListener {
                 stopService(Intent(this@MainActivity, WakeWordService::class.java))
-                status.text = "Listening paused. Tap Enable to resume."
+                status.text = "Background listening paused. Tap Start to resume."
             }
         }
         layout.addView(status)
@@ -64,35 +64,64 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshAccessibilityStatus() {
         val enabledServices = Settings.Secure.getString(
-            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ).orEmpty()
-        val component = ComponentName(this, HelusicAccessibilityService::class.java).flattenToString()
-        val enabled = enabledServices.split(":").any { it.equals(component, ignoreCase = true) }
-        status.text = "HELUSIC AI • Voice & Device Assistant\n\nDevice control: " +
-            if (enabled) "ENABLED ✓\nTry: open YouTube, go home, tap Search, type hello."
-            else "NOT ENABLED\nTap Enable device control and switch on HELUSIC AI."
+        val component = ComponentName(
+            this,
+            HelusicAccessibilityService::class.java
+        ).flattenToString()
+        val enabled = enabledServices.split(":")
+            .any { it.equals(component, ignoreCase = true) }
+        status.text = "HELUSIC AI • Background Voice Assistant\n\nDevice control: " +
+            if (enabled) {
+                "ENABLED ✓\nTry: open YouTube, go home, tap Search, type hello."
+            } else {
+                "NOT ENABLED\nTap Enable device control and switch on HELUSIC AI."
+            }
     }
 
     private fun requestVoicePermissionsAndStart() {
         val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
-        if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
         val missing = permissions.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), permissionRequest)
+            ActivityCompat.requestPermissions(
+                this,
+                missing.toTypedArray(),
+                permissionRequest
+            )
             return
         }
-        ContextCompat.startForegroundService(this, Intent(this, WakeWordService::class.java))
-        status.text = "HELUSIC AI is listening for its wake word. Keep the notification visible."
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, WakeWordService::class.java)
+        )
+        status.text = "HELUSIC AI is active in the background. Speak naturally; no wake word is needed. Keep its notification visible."
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray
+    ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == permissionRequest && grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+        if (
+            requestCode == permissionRequest &&
+            grantResults.isNotEmpty() &&
+            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        ) {
             requestVoicePermissionsAndStart()
         } else if (requestCode == permissionRequest) {
-            Toast.makeText(this, "Microphone and notification permissions are required.", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "Microphone and notification permissions are required.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 }
