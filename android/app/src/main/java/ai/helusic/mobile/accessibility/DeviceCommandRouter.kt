@@ -165,7 +165,7 @@ object DeviceCommandRouter {
 
         // Search a contact/chat in WhatsApp: open the Search control first, then type.
         val whatsappSearchQuery =
-            Regex("""(?i)^(?:whatsapp\\s+(?:par|pe|pr)\\s+)?(.+?)\\s+(?:search|find)\\s+(?:karo|kro|kar\\s+do)?$""")
+            Regex("""(?i)^(?:whatsapp\s+(?:par|pe|pr)\s+)?(.+?)\s+(?:search|find)\s+(?:karo|kro|kar\s+do)?$""")
                 .find(commandForMatching)?.groupValues?.get(1)?.trim()
         if (!whatsappSearchQuery.isNullOrBlank()) {
             if (service == null) return accessibilityRequired()
