@@ -527,7 +527,8 @@ function extractWeatherCity(question) {
   const text = String(question || "").trim();
   const patterns = [
     /\b(?:in|for|at|of)\s+([a-z][a-z .'-]{1,40})/i,
-    /^([a-z][a-z .'-]{1,40}?)\s+(?:ka|ki|ke)\s+(?:weather|mausam|temperature|temp|barish|baarish|forecast|humidity|wind)\b/i,
+    /^([a-z][a-z .'-]{1,40}?)\s+(?:ka|ki|ke)\s+(?:(?:aaj|kal|today|tomorrow)\s+)?(?:weather|mausam|temperature|temp|barish|baarish|forecast|humidity|wind)\b/i,
+    /^([a-z][a-z .'-]{1,40}?)\s+(?:mein|me)\s+(?:aaj\s+)?(?:weather|mausam|temperature|temp|barish|baarish|forecast|humidity|wind)\b/i,
     /^([a-z][a-z .'-]{1,40}?)\s+(?:weather|temperature|temp|forecast)\b/i
   ];
   for (const pattern of patterns) {
