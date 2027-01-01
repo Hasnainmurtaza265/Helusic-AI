@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.ComponentName
 import android.net.Uri
 import android.provider.Settings
+import android.provider.ContactsContract
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import java.util.Locale
 
 /**
@@ -46,7 +49,38 @@ object DeviceCommandRouter {
             else "I couldn't find $pendingTarget on the current screen. Nothing was sent."
         }
 
-        // Explicit phone-number call command. Opens the dialer; the user presses Call.
+        // Contact-name calling and WhatsApp messaging.
+        val contactCallName = Regex("""(?i)^(.+?)\s+ko\s+(?:phone\s+)?call\s+(?:karo|kar\s+do)?$""")
+            .find(original)?.groupValues?.get(1)?.trim()
+            ?: Regex("""(?i)^(?:call|phone\s+call\s+to)\s+(.+)$""")
+                .find(original)?.groupValues?.get(1)?.trim()
+
+        val contactMessage = Regex(
+            """(?i)^(.+?)\s+ko\s+whatsapp\s+(?:message|msg)?\s*(?:bhejo|bhej\s+do|send\s+karo|send)?\s*[:,-]?\s*(.+)$"""
+        ).find(original)
+
+        if (contactCallName != null && contactCallName.isNotBlank()) {
+            val resolved = findContactNumbers(context, contactCallName)
+            if (resolved.isEmpty()) return "I couldn't find a phone contact matching $contactCallName. Check the contact name or say the phone number."
+            if (resolved.size > 1) return "I found multiple contacts matching $contactCallName. Please say the person's full saved name or use their phone number so I don't call the wrong person."
+            val (name, number) = resolved.first()
+            pendingCommunication = PendingCommunication("call", number)
+            return "I found $name. I can open the phone dialer for $number. Say yes to continue, or cancel."
+        }
+
+        if (contactMessage != null) {
+            val name = contactMessage.groupValues[1].trim()
+            val message = contactMessage.groupValues[2].trim()
+            if (message.isBlank()) return "Tell me what message to send to $name."
+            val resolved = findContactNumbers(context, name)
+            if (resolved.isEmpty()) return "I couldn't find a phone contact matching $name. Check the saved name or say the phone number."
+            if (resolved.size > 1) return "I found multiple contacts matching $name. Please say the person's full saved name or use their phone number so I don't message the wrong person."
+            val (matchedName, number) = resolved.first()
+            pendingCommunication = PendingCommunication("whatsapp", number, message)
+            return "I found $matchedName. WhatsApp message: $message. Say yes to open the chat; you will review it and tap Send yourself, or say cancel."
+        }
+
+        // Explicit phone-number call command.
         val callNumber = extractNumberCommand(original, listOf("call ", "phone call to ", "dial "))
         if (callNumber != null) {
             val number = cleanPhoneNumber(callNumber)
@@ -55,7 +89,7 @@ object DeviceCommandRouter {
             return "I can open the phone dialer for $number. Say yes to continue, or cancel."
         }
 
-        // WhatsApp message command: a phone number and message are required.
+        // WhatsApp message by phone number.
         val whatsappMatch = Regex(
             """(?i)^(?:send\s+)?(?:a\s+)?whatsapp\s+message\s+to\s+([+0-9][0-9\s()-]{6,})\s+(?:saying|that\s+says|message)\s+(.+)$"""
         ).find(original)
@@ -126,6 +160,43 @@ object DeviceCommandRouter {
         }
 
         return null
+    }
+
+
+    private fun findContactNumbers(context: Context, spokenName: String): List<Pair<String, String>> {
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS)
+            != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val wanted = normalize(spokenName)
+        if (wanted.isBlank()) return emptyList()
+        val matches = linkedMapOf<String, Pair<String, String>>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        try {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection, null, null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex)?.trim().orEmpty()
+                    val number = cleanPhoneNumber(cursor.getString(numberIndex).orEmpty())
+                    val normalizedName = normalize(name)
+                    if (number.length >= 7 && (normalizedName == wanted ||
+                        normalizedName.startsWith(wanted) || normalizedName.contains(wanted))) {
+                        matches[number] = name to number
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+            return emptyList()
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return matches.values.toList()
     }
 
     private fun launchCommunication(context: Context, action: PendingCommunication): String {
