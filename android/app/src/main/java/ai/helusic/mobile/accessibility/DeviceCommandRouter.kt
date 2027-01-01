@@ -163,6 +163,17 @@ object DeviceCommandRouter {
             return launchInstalledApp(context, cleanName)
         }
 
+        // Search a contact/chat in WhatsApp: open the Search control first, then type.
+        val whatsappSearchQuery =
+            Regex("""(?i)^(?:whatsapp\\s+(?:par|pe|pr)\\s+)?(.+?)\\s+(?:search|find)\\s+(?:karo|kro|kar\\s+do)?$""")
+                .find(commandForMatching)?.groupValues?.get(1)?.trim()
+        if (!whatsappSearchQuery.isNullOrBlank()) {
+            if (service == null) return accessibilityRequired()
+            return if (service.searchWhatsApp(whatsappSearchQuery))
+                "Opening WhatsApp search and looking for $whatsappSearchQuery."
+            else "I couldn't find WhatsApp's Search button on the current screen. Please open WhatsApp's Chats screen and try again."
+        }
+
         val tapTarget = extractArgument(original, listOf("tap ", "click ", "press ", "select ", "touch "))
         if (tapTarget != null) {
             val target = tapTarget.trim().trimEnd('.', '!', '?')
