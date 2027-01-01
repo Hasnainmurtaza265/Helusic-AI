@@ -25,12 +25,49 @@ class HelusicAccessibilityService : AccessibilityService() {
     }
 
     fun searchWhatsApp(query: String): Boolean {
-        // WhatsApp keeps the search input hidden until its Search control is tapped.
-        val openedSearch = clickVisibleText("Search")
-        if (!openedSearch) return false
+        val root = rootInActiveWindow ?: return false
+
+        // WhatsApp's top search icon may expose its label as text, content description,
+        // or a resource ID depending on the app version and language.
+        val searchControl = findNode(root) { node ->
+            val label = node.text?.toString().orEmpty()
+            val description = node.contentDescription?.toString().orEmpty()
+            val viewId = node.viewIdResourceName.orEmpty()
+            node.isVisibleToUser && node.isClickable && !node.isEditable &&
+                (label.contains("search", ignoreCase = true) ||
+                 description.contains("search", ignoreCase = true) ||
+                 viewId.contains("search", ignoreCase = true))
+        } ?: findNode(root) { node ->
+            val label = node.text?.toString().orEmpty()
+            val description = node.contentDescription?.toString().orEmpty()
+            val viewId = node.viewIdResourceName.orEmpty()
+            node.isVisibleToUser &&
+                (label.equals("Search", ignoreCase = true) ||
+                 description.equals("Search", ignoreCase = true) ||
+                 viewId.contains("menu_search", ignoreCase = true))
+        } ?: return false
+
+        if (!clickNode(searchControl)) return false
+
+        // Wait for WhatsApp to display its search field, then target that field directly.
         Handler(Looper.getMainLooper()).postDelayed({
-            typeIntoFocusedField(query)
-        }, 500)
+            val activeRoot = rootInActiveWindow ?: return@postDelayed
+            val searchField = findNode(activeRoot) { node ->
+                val viewId = node.viewIdResourceName.orEmpty()
+                node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                    (viewId.contains("search", ignoreCase = true) ||
+                     node.hintText?.toString()?.contains("search", ignoreCase = true) == true)
+            }
+            if (searchField != null) {
+                searchField.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
+                }
+                searchField.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } else {
+                typeIntoFocusedField(query)
+            }
+        }, 700)
         return true
     }
 
