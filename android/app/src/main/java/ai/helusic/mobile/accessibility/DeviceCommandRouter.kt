@@ -50,11 +50,16 @@ object DeviceCommandRouter {
         }
 
         // WhatsApp voice-call requests by saved contact name. Open the chat; user places the call.
+        // Speech recognition may slightly misspell "WhatsApp" (e.g. "whatsaopp").
+        val commandForMatching = original
+            .replace(Regex("""(?i)whats\\s*app|whatsaopp|whatsaap|watsapp|whatsap"""), "WhatsApp")
+            .replace(Regex("""\\s+"""), " ")
+            .trim()
         val whatsappCallName =
             Regex("""(?i)^(.+?)\\s+ko\\s+whatsapp\\s+(?:par|pe|pr)\\s+(?:voice\\s+)?call\\s+(?:karo|kro|kar\\s+do)?$""")
-                .find(original)?.groupValues?.get(1)?.trim()
+                .find(commandForMatching)?.groupValues?.get(1)?.trim()
             ?: Regex("""(?i)^whatsapp\\s+(?:par|pe|pr)\\s+(.+?)\\s+ko\\s+(?:voice\\s+)?call\\s+(?:karo|kro|kar\\s+do)?$""")
-                .find(original)?.groupValues?.get(1)?.trim()
+                .find(commandForMatching)?.groupValues?.get(1)?.trim()
 
         if (!whatsappCallName.isNullOrBlank()) {
             if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
