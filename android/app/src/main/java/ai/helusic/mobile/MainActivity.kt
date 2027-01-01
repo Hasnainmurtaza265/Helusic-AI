@@ -288,6 +288,9 @@ class MainActivity : ComponentActivity() {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), permissionRequest)
             return
         }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), permissionRequest + 1)
+        }
         ContextCompat.startForegroundService(this, Intent(this, WakeWordService::class.java))
         Toast.makeText(this, "HELUSIC AI background listening is active.", Toast.LENGTH_SHORT).show()
     }
@@ -303,6 +306,12 @@ class MainActivity : ComponentActivity() {
             requestVoicePermissionsAndStart()
         } else if (requestCode == permissionRequest) {
             Toast.makeText(this, "Microphone and notification permissions are required.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == permissionRequest + 1) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                Toast.makeText(this, "Contacts access enabled. HELUSIC can now find people by name.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Contacts permission is off. You can still use phone numbers.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
