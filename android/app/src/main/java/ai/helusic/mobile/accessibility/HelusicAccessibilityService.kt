@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 
 /**
  * User-enabled accessibility bridge for explicit, on-device HELUSIC commands.
@@ -20,6 +22,16 @@ class HelusicAccessibilityService : AccessibilityService() {
                 candidate.contentDescription?.toString()?.contains(target, ignoreCase = true) == true
         } ?: return false
         return clickNode(node)
+    }
+
+    fun searchWhatsApp(query: String): Boolean {
+        // WhatsApp keeps the search input hidden until its Search control is tapped.
+        val openedSearch = clickVisibleText("Search")
+        if (!openedSearch) return false
+        Handler(Looper.getMainLooper()).postDelayed({
+            typeIntoFocusedField(query)
+        }, 500)
+        return true
     }
 
     fun typeIntoFocusedField(value: String): Boolean {
