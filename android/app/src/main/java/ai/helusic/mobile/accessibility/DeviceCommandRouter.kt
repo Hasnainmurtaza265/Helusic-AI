@@ -156,6 +156,20 @@ object DeviceCommandRouter {
             }
         }
 
+        // Close/exit the current app. Android does not allow ordinary apps to force-stop
+        // another app, so this safely returns the user to the Home screen.
+        val closeCommand = command in setOf(
+            "close", "close app", "close this app", "exit", "exit app",
+            "close the app", "band karo", "app band karo", "is app ko band karo"
+        ) || Regex("""(?i)^(?:close|exit|quit)\\s+(?:the\\s+)?(?:.+?)(?:\\s+app)?$""").matches(command) ||
+            Regex("""(?i)^(?:.+?)\\s+(?:band\\s+ karo|band\\s+karo|band\\s+kro)$""").matches(command)
+        if (closeCommand) {
+            if (service == null) return accessibilityRequired()
+            return if (service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME))
+                "Closing the current app and returning to the Home screen."
+            else "I couldn't leave the current app. Please try again."
+        }
+
         val appName = extractArgument(original, listOf("open ", "launch ", "start ", "go to ", " kholo "))
         if (appName != null) {
             val cleanName = appName.removePrefix("the ").trim()
