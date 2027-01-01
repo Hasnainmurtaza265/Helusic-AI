@@ -161,8 +161,9 @@ object DeviceCommandRouter {
         val closeCommand = command in setOf(
             "close", "close app", "close this app", "exit", "exit app",
             "close the app", "band karo", "app band karo", "is app ko band karo"
-        ) || Regex("""(?i)^(?:close|exit|quit)\\s+(?:the\\s+)?(?:.+?)(?:\\s+app)?$""").matches(command) ||
-            Regex("""(?i)^(?:.+?)\\s+(?:band\\s+ karo|band\\s+karo|band\\s+kro)$""").matches(command)
+        ) || Regex("""(?i)^(?:close|exit|quit)\s+(?:the\s+)?(?:.+?)(?:\s+app)?$""").matches(command) ||
+            Regex("""(?i)^(?:.+?)(?:\s+ko)?\s+(?:band\s+karo|band\s+kro|close\s+karo|close\s+kro)$""").matches(command) ||
+            Regex("""(?i)^app\s+(?:close|band)\s+(?:karo|kro)$""").matches(command)
         if (closeCommand) {
             if (service == null) return accessibilityRequired()
             return if (service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME))
