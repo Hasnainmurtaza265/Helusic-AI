@@ -2,6 +2,7 @@ package ai.helusic.mobile.voice
 
 import ai.helusic.mobile.BuildConfig
 import ai.helusic.mobile.MainActivity
+import ai.helusic.mobile.auth.AuthStore
 import ai.helusic.mobile.accessibility.DeviceCommandRouter
 import android.app.Notification
 import android.app.NotificationChannel
@@ -193,6 +194,9 @@ class WakeWordService : Service(), TextToSpeech.OnInitListener {
                     readTimeout = 60000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
+                    val token = AuthStore.getToken(this@WakeWordService)
+                        ?: throw IllegalStateException("Please sign in to HELUSIC AI again.")
+                    setRequestProperty("Authorization", "Bearer $token")
                 }
                 val body = JSONObject()
                     .put("mode", "Voice studio")
