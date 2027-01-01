@@ -517,6 +517,142 @@ app.post("/api/website-builder", requireAuth, async (req, res) => {
 });
 
 
+
+function isWeatherQuestion(messages) {
+  const latest = [...messages].reverse().find(message => message.role === "user")?.content || "";
+  return /\b(weather|temperature|temp|forecast|rain|raining|rainfall|humidity|humid|wind|sunrise|sunset|barish|baarish|mausam|darja.?hararat|garmi|sardi|hawa|mosam)\b/i.test(latest);
+}
+
+function extractWeatherCity(question) {
+  const text = String(question || "").trim();
+  const patterns = [
+    /\b(?:in|for|at|of)\s+([a-z][a-z .'-]{1,40})/i,
+    /^([a-z][a-z .'-]{1,40}?)\s+(?:ka|ki|ke)\s+(?:weather|mausam|temperature|temp|barish|baarish|forecast|humidity|wind)\b/i,
+    /^([a-z][a-z .'-]{1,40}?)\s+(?:weather|temperature|temp|forecast)\b/i
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (!match) continue;
+    let city = match[1].trim().replace(/\b(today|tomorrow|now|right now|currently|weather|temperature|temp|forecast|rain|raining|humidity|wind|please|batao|btao|btado|bta dein|ka|ki|ke|mein|me|aaj|kal|abhi|mausam|barish|baarish)\b.*$/i, "").trim();
+    city = city.replace(/[?.!,]+$/g, "").trim();
+    if (city.length >= 2 && !/^(today|tomorrow|now|right now)$/i.test(city)) return city;
+  }
+  return null;
+}
+
+function weatherDescription(code) {
+  const descriptions = {
+    0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast",
+    45: "foggy", 48: "depositing rime fog", 51: "light drizzle", 53: "moderate drizzle",
+    55: "dense drizzle", 56: "light freezing drizzle", 57: "dense freezing drizzle",
+    61: "slight rain", 63: "moderate rain", 65: "heavy rain", 66: "light freezing rain",
+    67: "heavy freezing rain", 71: "slight snow", 73: "moderate snow", 75: "heavy snow",
+    77: "snow grains", 80: "slight rain showers", 81: "moderate rain showers",
+    82: "violent rain showers", 85: "slight snow showers", 86: "heavy snow showers",
+    95: "thunderstorm", 96: "thunderstorm with slight hail", 99: "thunderstorm with heavy hail"
+  };
+  return descriptions[Number(code)] || "conditions unavailable";
+}
+
+async function getWeatherAnswer(question, req) {
+  const city = extractWeatherCity(question);
+  let locationName = city;
+  let latitude;
+  let longitude;
+
+  if (city) {
+    const geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=en&format=json";
+    const geoResponse = await fetch(geoUrl, { signal: AbortSignal.timeout(7000) });
+    if (!geoResponse.ok) throw new Error("Weather location search failed.");
+    const geo = await geoResponse.json();
+    const place = geo.results?.[0];
+    if (!place) return { reply: "I couldn't find that city. Please say the city name again.", provider: "weather", model: "Open-Meteo" };
+    latitude = place.latitude;
+    longitude = place.longitude;
+    locationName = [place.name, place.admin1, place.country].filter(Boolean).join(", ");
+  } else {
+    const headerCity = req.headers["x-vercel-ip-city"];
+    const headerLat = req.headers["x-vercel-ip-latitude"];
+    const headerLon = req.headers["x-vercel-ip-longitude"];
+    if (headerCity && headerLat && headerLon) {
+      try { locationName = decodeURIComponent(String(headerCity).replace(/\+/g, " ")); } catch { locationName = String(headerCity); }
+      latitude = Number(headerLat);
+      longitude = Number(headerLon);
+    } else {
+      const geoResponse = await fetch("https://ipapi.co/json/", { signal: AbortSignal.timeout(5000) });
+      if (!geoResponse.ok) throw new Error("Could not determine your current location.");
+      const geo = await geoResponse.json();
+      if (!Number.isFinite(Number(geo.latitude)) || !Number.isFinite(Number(geo.longitude))) {
+        return { reply: "I couldn't detect your location. Please tell me your city, for example: temperature in Karachi.", provider: "weather", model: "Open-Meteo" };
+      }
+      latitude = Number(geo.latitude);
+      longitude = Number(geo.longitude);
+      locationName = [geo.city, geo.region, geo.country_name].filter(Boolean).join(", ") || "your area";
+    }
+  }
+
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw new Error("Location coordinates are unavailable.");
+  const forecastUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + latitude +
+    "&longitude=" + longitude +
+    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
+    "&timezone=auto&forecast_days=7";
+  const response = await fetch(forecastUrl, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error("The live weather service is temporarily unavailable.");
+  const data = await response.json();
+  const current = data.current || {};
+  const daily = data.daily || {};
+  const latest = String(question || "").toLowerCase();
+  const romanUrdu = /\b(yrr|yaar|mujhe|mujhy|btao|batao|bta dein|kya|hai|hain|ka|ki|ke|aaj|kal|mausam|barish|baarish|garmi|sardi|mein|me|tou|toh)\b/.test(latest);
+  const wantsForecast = /\b(today|tomorrow|kal|aaj|forecast|next|week|barish|baarish|rain|rainfall|sunrise|sunset)\b/i.test(latest);
+  const wantsJustTemperature = /\b(temp|temperature|kitna|kitni|darja.?hararat)\b/i.test(latest) &&
+    !/\b(weather|mausam|forecast|rain|barish|baarish|humidity|wind|sunrise|sunset)\b/i.test(latest);
+  const temp = Math.round(Number(current.temperature_2m));
+  const feels = Math.round(Number(current.apparent_temperature));
+  const high = Math.round(Number(daily.temperature_2m_max?.[0]));
+  const low = Math.round(Number(daily.temperature_2m_min?.[0]));
+  const condition = weatherDescription(current.weather_code);
+  const wind = Math.round(Number(current.wind_speed_10m));
+  const humidity = Math.round(Number(current.relative_humidity_2m));
+  const rainChance = daily.precipitation_probability_max?.[0];
+  const dateIndex = /\b(tomorrow|kal)\b/i.test(latest) ? 1 : 0;
+  const dayHigh = Math.round(Number(daily.temperature_2m_max?.[dateIndex]));
+  const dayLow = Math.round(Number(daily.temperature_2m_min?.[dateIndex]));
+  const dayRain = daily.precipitation_probability_max?.[dateIndex];
+  const dayCondition = weatherDescription(daily.weather_code?.[dateIndex]);
+  const unit = data.current_units?.temperature_2m || "°C";
+  const windUnit = data.current_units?.wind_speed_10m || "km/h";
+
+  if (wantsJustTemperature) {
+    return {
+      reply: romanUrdu
+        ? locationName + " mein abhi temperature " + temp + unit + " hai. Feels like " + feels + unit + "."
+        : "It's currently " + temp + unit + " in " + locationName + ". Feels like " + feels + unit + ".",
+      provider: "weather", model: "Open-Meteo"
+    };
+  }
+
+  if (/\b(tomorrow|kal)\b/i.test(latest)) {
+    return {
+      reply: romanUrdu
+        ? locationName + " mein kal " + dayCondition + " rehne ka imkaan hai. Temperature " + dayLow + unit + " se " + dayHigh + unit + " tak rahega, aur rain chance " + (dayRain ?? "unavailable") + "%."
+        : "Tomorrow in " + locationName + ": " + dayCondition + ", with temperatures from " + dayLow + unit + " to " + dayHigh + unit + ". Chance of rain: " + (dayRain ?? "unavailable") + "%.",
+      provider: "weather", model: "Open-Meteo"
+    };
+  }
+
+  const currentLine = romanUrdu
+    ? locationName + " mein abhi " + condition + " hai aur temperature " + temp + unit + " hai. Feels like " + feels + unit + "."
+    : "In " + locationName + ", it's currently " + condition + " and " + temp + unit + ". Feels like " + feels + unit + ".";
+  const forecastLine = romanUrdu
+    ? "Aaj ka temperature " + low + unit + " se " + high + unit + " tak rehne ka imkaan hai. Rain chance " + (rainChance ?? "unavailable") + "% hai."
+    : "Today's temperature is expected to range from " + low + unit + " to " + high + unit + ", with a " + (rainChance ?? "unavailable") + "% chance of rain.";
+  const extraLine = romanUrdu
+    ? "Humidity " + humidity + "% hai aur hawa " + wind + " " + windUnit + " ki raftaar se chal rahi hai."
+    : "Humidity is " + humidity + "% and wind speed is " + wind + " " + windUnit + ".";
+  return { reply: wantsForecast ? currentLine + " " + forecastLine + " " + extraLine : currentLine + " " + extraLine, provider: "weather", model: "Open-Meteo" };
+}
+
 function isCodeGenerationRequest(messages) {
   const latest = [...messages].reverse().find(message => message.role === "user")?.content || "";
   const asksForCode = /\b(generate|write|create|build|make|code|coding|program|script|component|function|class|website|webpage|html|css|javascript|react|python|node|api)\b/i.test(latest);
@@ -593,6 +729,21 @@ app.post("/api/chat", async (req, res) => {
   }
   try {
     let result;
+    if (isWeatherQuestion(messages)) {
+      try {
+        result = await getWeatherAnswer(messages[messages.length - 1].content, req);
+      } catch (weatherError) {
+        console.warn("Live weather lookup failed:", weatherError.message);
+        const latestQuestion = messages[messages.length - 1].content;
+        const romanUrdu = /\b(yrr|yaar|mujhe|mujhy|btao|batao|kya|hai|hain|aaj|kal|mausam|barish|baarish|mein|me|tou|toh)\b/i.test(latestQuestion);
+        result = {
+          reply: romanUrdu
+            ? "Abhi live weather data nahi mil saka. Internet connection check karo ya city ka naam bata kar dobara poochho."
+            : "I couldn't retrieve live weather data right now. Please check your internet connection and try again, or tell me the city name.",
+          provider: "weather", model: "Open-Meteo"
+        };
+      }
+    } else {
     const forceLocal = requested.toLowerCase().includes("local") || requested.includes(":");
     if (forceLocal) {
       result = await askOllama(messages, mode, researchContext, languageDirective);
@@ -607,6 +758,7 @@ app.post("/api/chat", async (req, res) => {
       }
     } else {
       result = await askOllama(messages, mode, researchContext, languageDirective);
+    }
     }
     const requiresLatin = /LATIN letters only/i.test(languageDirective);
     const requiresArabic = /MODERN STANDARD ARABIC using Arabic script/i.test(languageDirective);
