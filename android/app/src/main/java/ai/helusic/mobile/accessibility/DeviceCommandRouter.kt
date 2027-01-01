@@ -1,5 +1,6 @@
 package ai.helusic.mobile.accessibility
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -58,7 +59,20 @@ object DeviceCommandRouter {
         }
 
         if (command.startsWith("open ")) {
-            val appName = command.removePrefix("open ").trim()
+            val appName = command.removePrefix("open ").trim().removePrefix("the ").trim()
+
+            if (appName == "calculator" || appName == "calc") {
+                val calculatorIntent = Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_APP_CALCULATOR)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                return try {
+                    context.startActivity(calculatorIntent)
+                    "Opening Calculator."
+                } catch (_: ActivityNotFoundException) {
+                    "I couldn't find a Calculator app installed on this phone."
+                }
+            }
+
             val packageName = appPackages[appName]
             if (packageName != null) {
                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
