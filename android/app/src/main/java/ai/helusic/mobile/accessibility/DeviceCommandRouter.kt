@@ -3,33 +3,68 @@ package ai.helusic.mobile.accessibility
 import android.content.Context
 import android.content.Intent
 import android.content.ComponentName
+import android.net.Uri
 import android.provider.Settings
 import java.util.Locale
 
 /**
  * Handles explicit on-device commands before unknown requests reach HELUSIC AI.
- * Actions that may send, call, publish, pay, or delete require a spoken confirmation.
+ * External communication is handed to the relevant app and always requires confirmation.
  */
 object DeviceCommandRouter {
-    @Volatile
-    private var pendingSensitiveTarget: String? = null
+    @Volatile private var pendingSensitiveTarget: String? = null
+    @Volatile private var pendingCommunication: PendingCommunication? = null
+
+    private data class PendingCommunication(
+        val kind: String,
+        val number: String,
+        val message: String = ""
+    )
 
     fun execute(context: Context, rawCommand: String): String? {
         val original = rawCommand.trim()
         val command = original.lowercase(Locale.ROOT)
         val service = HelusicAccessibilityService.activeInstance
 
-        if (command in setOf("cancel", "no", "nope", "don't", "dont", "cancel action")) {
+        if (command in setOf("cancel", "no", "nope", "don't", "dont", "cancel action", "cancel it")) {
             pendingSensitiveTarget = null
+            pendingCommunication = null
             return "Okay, I cancelled that action."
         }
 
-        val pending = pendingSensitiveTarget
+        val pending = pendingCommunication
         if (pending != null && command in setOf("yes", "confirm", "confirm action", "do it", "haan", "han", "ji")) {
+            pendingCommunication = null
+            return launchCommunication(context, pending)
+        }
+
+        val pendingTarget = pendingSensitiveTarget
+        if (pendingTarget != null && command in setOf("yes", "confirm", "confirm action", "do it", "haan", "han", "ji")) {
             pendingSensitiveTarget = null
             if (service == null) return accessibilityRequired()
-            return if (service.clickVisibleText(pending)) "Confirmed. Tapped $pending."
-            else "I couldn't find $pending on the current screen. Nothing was sent."
+            return if (service.clickVisibleText(pendingTarget)) "Confirmed. Tapped $pendingTarget."
+            else "I couldn't find $pendingTarget on the current screen. Nothing was sent."
+        }
+
+        // Explicit phone-number call command. Opens the dialer; the user presses Call.
+        val callNumber = extractNumberCommand(original, listOf("call ", "phone call to ", "dial "))
+        if (callNumber != null) {
+            val number = cleanPhoneNumber(callNumber)
+            if (number.length < 7) return "Please say a valid phone number, including its country code if needed."
+            pendingCommunication = PendingCommunication("call", number)
+            return "I can open the phone dialer for $number. Say yes to continue, or cancel."
+        }
+
+        // WhatsApp message command: a phone number and message are required.
+        val whatsappMatch = Regex(
+            """(?i)^(?:send\s+)?(?:a\s+)?whatsapp\s+message\s+to\s+([+0-9][0-9\s()-]{6,})\s+(?:saying|that\s+says|message)\s+(.+)$"""
+        ).find(original)
+        if (whatsappMatch != null) {
+            val number = cleanPhoneNumber(whatsappMatch.groupValues[1])
+            val message = whatsappMatch.groupValues[2].trim()
+            if (number.length < 7 || message.isBlank()) return "Please provide a valid phone number and the message text."
+            pendingCommunication = PendingCommunication("whatsapp", number, message)
+            return "I can open WhatsApp with this message ready for $number: $message. You will review it and tap Send yourself. Say yes to continue, or cancel."
         }
 
         when (command) {
@@ -74,7 +109,7 @@ object DeviceCommandRouter {
             if (service == null) return accessibilityRequired()
             if (isSensitiveTarget(target)) {
                 pendingSensitiveTarget = target
-                return "I found the action '$target'. It may send, call, publish, pay, or delete something. Say 'yes' to confirm, or 'cancel' to stop."
+                return "This action may send, call, publish, pay, or delete something. Say yes to confirm, or cancel to stop."
             }
             return if (service.clickVisibleText(target)) "Tapped $target."
                 else "I couldn't find a visible button or text named $target in the current app."
@@ -92,6 +127,39 @@ object DeviceCommandRouter {
 
         return null
     }
+
+    private fun launchCommunication(context: Context, action: PendingCommunication): String {
+        return try {
+            when (action.kind) {
+                "call" -> {
+                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(action.number)}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                    "Opening the phone dialer for ${action.number}. Review the number and press Call yourself."
+                }
+                "whatsapp" -> {
+                    val digits = action.number.filter { it.isDigit() }
+                    val international = if (digits.startsWith("00")) digits.drop(2) else digits
+                    val uri = Uri.parse("https://wa.me/$international?text=${Uri.encode(action.message)}")
+                    val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                    "Opening WhatsApp with your message ready. Check the recipient and message, then tap Send yourself."
+                }
+                else -> "That communication action is not supported."
+            }
+        } catch (_: Exception) {
+            "I couldn't open the required app. Please check that it is installed."
+        }
+    }
+
+    private fun extractNumberCommand(command: String, prefixes: List<String>): String? {
+        val lower = command.lowercase(Locale.ROOT)
+        val prefix = prefixes.firstOrNull { lower.startsWith(it) } ?: return null
+        return command.substring(prefix.length).trim()
+    }
+
+    private fun cleanPhoneNumber(value: String): String =
+        value.trim().filterIndexed { index, char -> char.isDigit() || (char == '+' && index == 0) }
 
     private fun extractArgument(command: String, prefixes: List<String>): String? {
         val lower = command.lowercase(Locale.ROOT)
