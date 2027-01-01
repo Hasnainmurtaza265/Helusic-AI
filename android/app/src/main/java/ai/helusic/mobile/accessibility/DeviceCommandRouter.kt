@@ -27,7 +27,7 @@ object DeviceCommandRouter {
         val pending = pendingSensitiveTarget
         if (pending != null && command in setOf("yes", "confirm", "confirm action", "do it", "haan", "han", "ji")) {
             pendingSensitiveTarget = null
-            if (service == null) return "Please enable HELUSIC Accessibility in Android Settings first."
+            if (service == null) return accessibilityRequired()
             return if (service.clickVisibleText(pending)) "Confirmed. Tapped $pending."
             else "I couldn't find $pending on the current screen. Nothing was sent."
         }
@@ -43,9 +43,9 @@ object DeviceCommandRouter {
                 return if (service?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS) == true)
                     "Here are your recent apps." else accessibilityRequired()
             "scroll down", "swipe up", "move down" ->
-                return if (service?.scroll(true) == true) "Scrolling down." else "I couldn't find a scrollable area. Open an app first."
+                return if (service?.scroll(true) == true) "Scrolling down." else "I couldn't find a scrollable area in the current app."
             "scroll up", "swipe down", "move up" ->
-                return if (service?.scroll(false) == true) "Scrolling up." else "I couldn't find a scrollable area. Open an app first."
+                return if (service?.scroll(false) == true) "Scrolling up." else "I couldn't find a scrollable area in the current app."
             "open settings", "open phone settings", "go to settings" -> {
                 context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return "Opening Android Settings."
@@ -77,7 +77,7 @@ object DeviceCommandRouter {
                 return "I found the action '$target'. It may send, call, publish, pay, or delete something. Say 'yes' to confirm, or 'cancel' to stop."
             }
             return if (service.clickVisibleText(target)) "Tapped $target."
-                else "I couldn't find a visible button or text named $target."
+                else "I couldn't find a visible button or text named $target in the current app."
         }
 
         val textToType = extractArgument(original, listOf("type ", "enter ", "write ", "search for ", "search "))
@@ -85,8 +85,9 @@ object DeviceCommandRouter {
             val value = textToType.trim()
             if (value.isBlank()) return "Tell me what text to enter."
             if (service == null) return accessibilityRequired()
-            return if (service.typeIntoFocusedField(value)) "Entered your text."
-                else "I couldn't find a focused text field. Tap a text box first."
+            return if (service.typeIntoFocusedField(value))
+                "Entered your text in the available text field."
+            else "I couldn't find an editable text field in the current app. Some apps don't expose their fields to Android Accessibility."
         }
 
         return null
