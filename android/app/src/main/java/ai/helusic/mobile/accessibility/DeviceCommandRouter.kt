@@ -1,33 +1,21 @@
 package ai.helusic.mobile.accessibility
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.provider.Settings
+import java.util.Locale
 
 /**
- * Small, deterministic first-stage command router. Unknown commands are left
- * for HELUSIC's existing AI backend. Destructive or message-sending actions
- * are deliberately not automated.
+ * Handles safe, deterministic device commands before sending unknown requests
+ * to HELUSIC's AI backend. App launching is resolved from installed launcher
+ * activities instead of a hardcoded package list.
  */
 object DeviceCommandRouter {
-    private val appPackages = mapOf(
-        "youtube" to "com.google.android.youtube",
-        "whatsapp" to "com.whatsapp",
-        "chrome" to "com.android.chrome",
-        "google chrome" to "com.android.chrome",
-        "gmail" to "com.google.android.gm",
-        "maps" to "com.google.android.apps.maps",
-        "google maps" to "com.google.android.apps.maps",
-        "instagram" to "com.instagram.android",
-        "facebook" to "com.facebook.katana",
-        "spotify" to "com.spotify.music",
-        "play store" to "com.android.vending",
-        "google photos" to "com.google.android.apps.photos"
-    )
 
     fun execute(context: Context, rawCommand: String): String? {
-        val command = rawCommand.trim().lowercase()
+        val command = rawCommand.trim().lowercase(Locale.ROOT)
         val service = HelusicAccessibilityService.activeInstance
 
         when (command) {
@@ -59,29 +47,11 @@ object DeviceCommandRouter {
         }
 
         if (command.startsWith("open ")) {
-            val appName = command.removePrefix("open ").trim().removePrefix("the ").trim()
+            val appName = command.removePrefix("open ").trim()
+                .removePrefix("the ").trim()
+            if (appName.isBlank()) return "Tell me which app you want to open."
 
-            if (appName == "calculator" || appName == "calc") {
-                val calculatorIntent = Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_APP_CALCULATOR)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                return try {
-                    context.startActivity(calculatorIntent)
-                    "Opening Calculator."
-                } catch (_: ActivityNotFoundException) {
-                    "I couldn't find a Calculator app installed on this phone."
-                }
-            }
-
-            val packageName = appPackages[appName]
-            if (packageName != null) {
-                val launch = context.packageManager.getLaunchIntentForPackage(packageName)
-                if (launch != null) {
-                    context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    return "Opening $appName."
-                }
-                return "$appName is not installed on this phone."
-            }
+            return launchInstalledApp(context, appName)
         }
 
         if (command.startsWith("tap ")) {
@@ -102,4 +72,56 @@ object DeviceCommandRouter {
 
         return null
     }
+
+    private fun launchInstalledApp(context: Context, requestedName: String): String {
+        val packageManager = context.packageManager
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+        val launchableApps = packageManager.queryIntentActivities(launcherIntent, 0)
+        val normalizedRequest = normalize(requestedName)
+
+        val candidates = launchableApps.mapNotNull { resolveInfo ->
+            val activity = resolveInfo.activityInfo ?: return@mapNotNull null
+            val label = resolveInfo.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+            if (label.isBlank()) return@mapNotNull null
+            Triple(label, activity.packageName, activity.name)
+        }
+
+        val match = candidates.firstOrNull { normalize(it.first) == normalizedRequest }
+            ?: candidates.firstOrNull { normalize(it.first).startsWith(normalizedRequest) }
+            ?: candidates.firstOrNull { normalize(it.first).contains(normalizedRequest) }
+
+        if (match != null) {
+            val launchIntent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(ComponentName(match.second, match.third))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+            return try {
+                context.startActivity(launchIntent)
+                "Opening ${match.first}."
+            } catch (_: Exception) {
+                "I found ${match.first}, but Android couldn't launch it."
+            }
+        }
+
+        // Fallback for calculator apps that expose the calculator category
+        // but do not publish a normal launcher label.
+        if (normalizedRequest == "calculator" || normalizedRequest == "calc") {
+            val calculatorIntent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_APP_CALCULATOR)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return try {
+                context.startActivity(calculatorIntent)
+                "Opening Calculator."
+            } catch (_: Exception) {
+                "I couldn't find a launchable Calculator app installed on this phone."
+            }
+        }
+
+        return "I couldn't find an installed app named $requestedName with a launch icon."
+    }
+
+    private fun normalize(value: String): String =
+        value.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
 }
