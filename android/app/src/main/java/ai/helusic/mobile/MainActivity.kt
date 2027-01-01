@@ -103,19 +103,20 @@ class MainActivity : ComponentActivity() {
         val nameField = EditText(this).apply {
             hint = "Your name"
             visibility = if (signUp) android.view.View.VISIBLE else android.view.View.GONE
-            singleLine = true
+            setSingleLine(true)
         }
         val emailField = EditText(this).apply {
             hint = "Email address"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            singleLine = true
+            setSingleLine(true)
         }
         val passwordField = EditText(this).apply {
             hint = "Password (minimum 8 characters)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            singleLine = true
+            setSingleLine(true)
         }
-        val submit = Button(this).apply {
+        lateinit var submit: Button
+        submit = Button(this).apply {
             text = if (signUp) "Create account" else "Sign in"
             setOnClickListener {
                 val name = nameField.text.toString().trim()
