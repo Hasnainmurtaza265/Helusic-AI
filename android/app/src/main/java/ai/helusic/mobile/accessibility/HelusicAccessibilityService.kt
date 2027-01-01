@@ -24,8 +24,24 @@ class HelusicAccessibilityService : AccessibilityService() {
 
     fun typeIntoFocusedField(value: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!field.isEditable) return false
+
+        // Prefer the field the user/app has already focused.
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?.takeIf { it.isEditable && it.isEnabled }
+
+        // If nothing is focused, locate a visible editable field (for example,
+        // WhatsApp's message box or search box), then focus/click it first.
+        val field = focused ?: findNode(root) {
+            it.isEditable && it.isEnabled && it.isVisibleToUser
+        } ?: return false
+
+        if (focused == null) {
+            val focusedSuccessfully = field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            if (!focusedSuccessfully) {
+                field.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+        }
+
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
