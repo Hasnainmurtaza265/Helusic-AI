@@ -49,6 +49,24 @@ object DeviceCommandRouter {
             else "I couldn't find $pendingTarget on the current screen. Nothing was sent."
         }
 
+        // WhatsApp voice-call requests by saved contact name. Open the chat; user places the call.
+        val whatsappCallName =
+            Regex("""(?i)^(.+?)\\s+ko\\s+whatsapp\\s+(?:par|pe|pr)\\s+(?:voice\\s+)?call\\s+(?:karo|kro|kar\\s+do)?$""")
+                .find(original)?.groupValues?.get(1)?.trim()
+            ?: Regex("""(?i)^whatsapp\\s+(?:par|pe|pr)\\s+(.+?)\\s+ko\\s+(?:voice\\s+)?call\\s+(?:karo|kro|kar\\s+do)?$""")
+                .find(original)?.groupValues?.get(1)?.trim()
+
+        if (!whatsappCallName.isNullOrBlank()) {
+            if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+                return "Please allow HELUSIC AI Contacts permission in Android Settings, then try again."
+            val resolved = findContactNumbers(context, whatsappCallName)
+            if (resolved.isEmpty()) return "I couldn't find a phone contact matching $whatsappCallName. Check the saved contact name or say the phone number."
+            if (resolved.size > 1) return "I found multiple contacts matching $whatsappCallName. Please say the person's full saved name so I don't open the wrong chat."
+            val (name, number) = resolved.first()
+            pendingCommunication = PendingCommunication("whatsapp_call", number)
+            return "I found $name. Say yes to open the WhatsApp chat. Then you can tap the voice-call button yourself, or say cancel."
+        }
+
         // Contact-name calling and WhatsApp messaging.
         val contactCallName = Regex("""(?i)^(.+?)\s+ko\s+(?:phone\s+)?call\s+(?:karo|kar\s+do)?$""")
             .find(original)?.groupValues?.get(1)?.trim()
@@ -220,6 +238,16 @@ object DeviceCommandRouter {
                     context.startActivity(intent)
                     "Opening WhatsApp with your message ready. Check the recipient and message, then tap Send yourself."
                 }
+                "whatsapp_call" -> {
+                    val digits = action.number.filter { it.isDigit() }
+                    val international = if (digits.startsWith("00")) digits.drop(2) else digits
+                    val uri = Uri.parse("https://wa.me/$international")
+                    val intent = Intent(Intent.ACTION_VIEW, uri)
+                        .setPackage("com.whatsapp")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                    "Opening the WhatsApp chat. Check the contact, then tap the voice-call button yourself."
+                }
                 else -> "That communication action is not supported."
             }
         } catch (_: Exception) {
@@ -283,6 +311,20 @@ object DeviceCommandRouter {
             } catch (_: Exception) {
                 "I found ${match.first}, but Android couldn't launch it."
             }
+        }
+
+        if (normalizedRequest in setOf("whatsapp", "whats app")) {
+            val whatsappIntent = packageManager.getLaunchIntentForPackage("com.whatsapp")
+                ?: packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")
+            if (whatsappIntent != null) {
+                return try {
+                    context.startActivity(whatsappIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Opening WhatsApp."
+                } catch (_: Exception) {
+                    "I found WhatsApp, but Android couldn't launch it."
+                }
+            }
+            return "I couldn't find WhatsApp installed on this phone. Please check that the official WhatsApp app is installed."
         }
 
         if (normalizedRequest == "calculator" || normalizedRequest == "calc") {
