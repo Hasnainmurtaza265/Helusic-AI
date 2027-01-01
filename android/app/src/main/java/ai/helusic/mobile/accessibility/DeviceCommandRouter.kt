@@ -56,10 +56,12 @@ object DeviceCommandRouter {
                 .find(original)?.groupValues?.get(1)?.trim()
 
         val contactMessage = Regex(
-            """(?i)^(.+?)\s+ko\s+whatsapp\s+(?:message|msg)?\s*(?:bhejo|bhej\s+do|send\s+karo|send)?\s*[:,-]?\s*(.+)$"""
+            """(?i)^(.+?)\s+ko\s+(?:whatsapp\s+)?(?:message|msg)\s*(?:bhejo|bhej\s+do|karo|kar\s+do|send\s+karo|send)?\s*[:,-]?\s*(.+)$"""
         ).find(original)
 
         if (contactCallName != null && contactCallName.isNotBlank()) {
+            if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+                return "Please allow HELUSIC AI Contacts permission in Android Settings, then try again."
             val resolved = findContactNumbers(context, contactCallName)
             if (resolved.isEmpty()) return "I couldn't find a phone contact matching $contactCallName. Check the contact name or say the phone number."
             if (resolved.size > 1) return "I found multiple contacts matching $contactCallName. Please say the person's full saved name or use their phone number so I don't call the wrong person."
@@ -69,6 +71,8 @@ object DeviceCommandRouter {
         }
 
         if (contactMessage != null) {
+            if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+                return "Please allow HELUSIC AI Contacts permission in Android Settings, then try again."
             val name = contactMessage.groupValues[1].trim()
             val message = contactMessage.groupValues[2].trim()
             if (message.isBlank()) return "Tell me what message to send to $name."
